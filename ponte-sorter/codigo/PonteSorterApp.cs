@@ -555,7 +555,7 @@ class Janela : Form
 // (http://10.1.164.9, alcançado pelo Tailscale) guardando o cookie da sessão, e a resposta volta com CORS para o site.
 static class PonteSite
 {
-    public const string Versao = "1.4.0";
+    public const string Versao = "1.4.1";
     public static volatile bool Ativa;
     public static string Falha = "";
     public static Action<string> Registro;
@@ -694,6 +694,13 @@ static class PonteSite
             return;
         }
         string dada; h.TryGetValue("x-hub-chave", out dada);
+        if (alvo.StartsWith("/__diag?"))
+        {
+            Match mc = Regex.Match(alvo, "[?&]chave=([^&]+)");
+            if (!mc.Success || !Iguais(Uri.UnescapeDataString(mc.Groups[1].Value), Chave())) { Responder(s, 401, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Use: http://127.0.0.1:" + ((IPEndPoint)ouvinte.LocalEndpoint).Port + "/__diag?chave=SUA_CHAVE"), null); return; }
+            Responder(s, 200, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(Diagnostico()), null);
+            return;
+        }
         if (!Iguais(dada ?? "", Chave())) { Json(s, 401, "{\"code\":401,\"msg\":\"Chave da ponte do sorter errada ou ausente. Copie no app Ponte do Sorter - Casa (botao Copiar chave do site) e cole no site: modulo Token > Ponte do sorter.\"}", cors); return; }
 
         int q = alvo.IndexOf('?'); string caminho = q >= 0 ? alvo.Substring(0, q) : alvo, busca = q >= 0 ? alvo.Substring(q) : "";
@@ -753,6 +760,46 @@ static class PonteSite
         {
             Json(s, 502, "{\"code\":502,\"msg\":\"A ponte nao alcancou o sorter (" + sorterBase + "): " + e.Message.Replace("\\", "/").Replace("\"", "'") + ". Confira se o Tailscale esta conectado.\"}", cors);
         }
+    }
+    // Segue, um passo por vez, o caminho até /query/trace e mostra status, redirecionamentos, cookies e se achou o token.
+    static string Diagnostico()
+    {
+        StringBuilder t = new StringBuilder();
+        t.Append("Ponte ").Append(Versao).Append(" | sorter ").Append(sorterBase).Append(" | ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append("\r\n");
+        t.Append("Cookies guardados: ");
+        foreach (Cookie k in Cookies.GetCookies(new Uri(sorterBase + "/"))) t.Append(k.Name).Append(" (").Append(k.Value.Length).Append(" car.) ");
+        t.Append("\r\n\r\n");
+        string url = sorterBase + "/query/trace";
+        for (int passo = 1; passo <= 8; passo++)
+        {
+            try
+            {
+                HttpWebRequest p = (HttpWebRequest)WebRequest.Create(url);
+                p.AllowAutoRedirect = false; p.CookieContainer = Cookies; p.Timeout = 20000; p.Accept = "*/*"; p.Headers["X-Requested-With"] = "XMLHttpRequest";
+                p.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                using (HttpWebResponse w = Obter(p))
+                {
+                    t.Append(passo).Append(") GET ").Append(url).Append(" -> HTTP ").Append((int)w.StatusCode).Append(" ").Append(w.ContentType).Append("\r\n");
+                    string sc = w.Headers["Set-Cookie"]; if (!string.IsNullOrEmpty(sc)) t.Append("   Set-Cookie: ").Append(Regex.Replace(sc, "=([^;,]{6})[^;,]*", "=$1...")).Append("\r\n");
+                    string loc = w.Headers["Location"];
+                    string corpo; using (StreamReader r = new StreamReader(w.GetResponseStream(), Encoding.UTF8)) corpo = r.ReadToEnd();
+                    if (!string.IsNullOrEmpty(loc) && (int)w.StatusCode >= 300 && (int)w.StatusCode < 400)
+                    {
+                        t.Append("   Location: ").Append(loc).Append("\r\n");
+                        url = new Uri(new Uri(url), loc).ToString(); continue;
+                    }
+                    bool token = Regex.IsMatch(corpo, "name=[\"']_token[\"']|name=[\"']csrf-token[\"']");
+                    t.Append("   Token CSRF na pagina: ").Append(token ? "SIM" : "NAO").Append(" | tamanho ").Append(corpo.Length).Append("\r\n\r\n");
+                    Match js = Regex.Match(corpo, "(location\\.(href|replace)[^;\\n]{0,160}|_token[^\\n]{0,120}|csrf[^\\n]{0,120})", RegexOptions.IgnoreCase);
+                    if (js.Success) t.Append("Trecho: ").Append(js.Value).Append("\r\n\r\n");
+                    t.Append("Inicio da pagina:\r\n").Append(corpo.Length > 2500 ? corpo.Substring(0, 2500) : corpo);
+                    break;
+                }
+            }
+            catch (Exception e) { t.Append(passo).Append(") erro: ").Append(e.Message).Append("\r\n"); break; }
+        }
+        GuardarSessao();
+        return t.ToString();
     }
     static void Navegar(NetworkStream s, string metodo, string alvo, Dictionary<string, string> h, byte[] corpo)
     {
