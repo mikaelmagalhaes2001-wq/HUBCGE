@@ -32,3 +32,10 @@ e o `tailscale serve` publica essa porta em `https://<maquina>.<tailnet>.ts.net`
 - O site troca `http://10.1.164.9/...` por `https://<maquina>.<tailnet>.ts.net/__s/...`, com a chave da ponte.
 - A ponte guarda o cookie/CSRF do sorter e recusa `/sortercmd` (só consulta).
 - No site: módulo **Token → Ponte do sorter**, onde se colam o endereço e a chave.
+
+### Sem mexer na máquina da empresa (recomendado)
+A ponte do Tailscale que já existe continua igual. No computador onde o site é aberto (com o Tailscale ligado):
+1. Instale o Node.js: `winget install OpenJS.NodeJS.LTS`.
+2. Abra `ponte-sorter/site/INICIAR-NESTE-PC.cmd`. A janela mostra a chave.
+3. No site, em **Token → Ponte do sorter**: endereço `http://127.0.0.1:8790` + a chave → **Salvar e testar**.
+O navegador aceita que o site https fale com `127.0.0.1` (o próprio computador), e o programa repassa ao `10.1.164.9` pelo Tailscale.
