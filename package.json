@@ -1,0 +1,7 @@
+{
+  "name": "hubcge-site",
+  "private": true,
+  "version": "2.114.0",
+  "description": "Hub CGE · Análises JMS (J&T) como site: páginas estáticas + proxy em /api/proxy (Vercel).",
+  "engines": { "node": ">=18" }
+}

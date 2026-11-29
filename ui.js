@@ -27,7 +27,8 @@
   ler();
   try { chrome.storage.onChanged.addListener((c, a) => { if (a === 'session' && c.token) ler(); }); } catch (_) {}
   const at = document.getElementById('tkAtualizar'), ab = document.getElementById('tkAbrir');
-  if (at) at.addEventListener('click', async () => {
+  if (at && window.HUB_WEB) { at.textContent = 'Trocar token'; at.addEventListener('click', async () => { await window.HubWeb.pedirToken(); ler(); }); } // site: troca o token à mão
+  else if (at) at.addEventListener('click', async () => {
     if (await ler()) return;
     try { const r = await chrome.runtime.sendMessage({ tipo: 'recarregarJms' }); if (r && r.ok) { box.textContent = 'recarregando o JMS…'; setTimeout(ler, 4000); setTimeout(ler, 9000); } } catch (_) {}
   });
@@ -39,7 +40,7 @@
 
 /* Estado da sincronização entre a extensão (Chrome) e o app desktop, na barra lateral. */
 (function () {
-  const foot = document.querySelector('.rail-foot'); if (!foot) return;
+  const foot = document.querySelector('.rail-foot'); if (!foot || window.HUB_WEB) return; // no site não há app desktop
   const el = document.createElement('div'); el.id = 'appSync'; el.style.cssText = 'margin:0 0 10px;font-size:12px;display:flex;align-items:center;gap:6px;color:var(--rail-mute)';
   foot.insertBefore(el, foot.firstChild);
   const noApp = !!window.__PAINEL_APP__;

@@ -6,7 +6,8 @@
       const { token, quando } = await chrome.storage.session.get(['token', 'quando']);
       const min = quando ? Math.round((Date.now() - quando) / 60000) : 0;
       e.classList.toggle('sem', !token);
-      if (token) { e.textContent = 'Sessão do JMS capturada ' + (min < 1 ? 'agora há pouco' : 'há ' + min + ' min') + '. Os módulos já podem consultar.'; e.style.color = '#15803d'; }
+      if (window.HUB_WEB) { e.textContent = token ? 'Token do JMS informado ' + (min < 1 ? 'agora há pouco' : 'há ' + min + ' min') + '. Os módulos já podem consultar.' : 'Sem token. Clique em "Trocar token" no menu e cole o token do JMS.'; e.style.color = token ? '#15803d' : '#b45309'; }
+      else if (token) { e.textContent = 'Sessão do JMS capturada ' + (min < 1 ? 'agora há pouco' : 'há ' + min + ' min') + '. Os módulos já podem consultar.'; e.style.color = '#15803d'; }
       else { e.textContent = 'Sem token. Abra o JMS, navegue em qualquer tela e volte aqui: o Hub captura a sessão sozinho.'; e.style.color = '#b45309'; }
     } catch (_) { e.textContent = ''; }
   }
