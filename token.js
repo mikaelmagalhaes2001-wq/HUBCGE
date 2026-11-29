@@ -28,7 +28,7 @@ if (window.HUB_WEB) (function () {
   const pt = window.HubWeb.ponte();
   const d = document.createElement('div'); d.style.cssText = 'margin-top:26px;padding-top:18px;border-top:1px solid rgba(127,127,127,.25)';
   d.innerHTML = '<h3 style="margin:0 0 4px">Ponte do sorter (Tailscale)</h3>'
-    + '<p style="margin:0 0 10px;opacity:.8">Para os módulos Sorter e Análises Wesley lerem o sorter pelo Tailscale. Neste computador: Tailscale ligado e o INICIAR-NESTE-PC.cmd aberto (endereço http://127.0.0.1:8790).</p>'
+    + '<p style="margin:0 0 10px;opacity:.8">Para os módulos Sorter e Análises Wesley lerem o sorter pelo Tailscale. Neste computador, deixe aberto o app <b>Ponte do Sorter - Casa</b> (1.3 ou mais nova), clique em <b>Copiar chave do site</b> e cole a chave abaixo.</p>'
     + '<label style="display:block;margin-bottom:8px">Endereço da ponte<br><input id="ptUrl" type="url" placeholder="http://127.0.0.1:8790" style="width:100%"></label>'
     + '<label style="display:block;margin-bottom:8px">Chave da ponte<br><input id="ptChave" type="text" autocomplete="off" spellcheck="false" style="width:100%;font-family:ui-monospace,Consolas,monospace"></label>'
     + '<div class="actions"><button id="ptSalvar" class="primary">Salvar e testar</button></div><p id="ptEstado" style="margin:8px 0 0"></p>';

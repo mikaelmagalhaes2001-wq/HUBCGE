@@ -30,6 +30,14 @@ MÁQUINAS DE FORA
      Se o Windows pedir permissão para instalar o Tailscale, aceite.
   2. Só na primeira vez: entre com a MESMA conta.
 
+SITE DO HUB CGE (versao 1.3 do app da casa)
+  O app da casa tambem liga o SITE do Hub CGE ao sorter, so neste computador (http://127.0.0.1:8790).
+  1. Abra PonteSorterCasa.exe (1.3). Ele passa a abrir sozinho com o Windows, perto do relogio.
+  2. Clique em "Copiar chave do site".
+  3. No site: modulo Token > Ponte do sorter > cole a chave > Salvar e testar.
+  Fechar a janela so esconde o app; para encerrar: botao direito no icone > Sair.
+  A maquina da empresa nao muda.
+
 DEPOIS DA PRIMEIRA VEZ
   Funciona sozinho: o Tailscale inicia com o Windows nas duas máquinas e guarda a conta
   e os ajustes. Em casa nem precisa abrir o app: use o Hub CGE normalmente.
@@ -60,4 +68,4 @@ ATENÇÃO
   - Para limitar ao acesso web, peça à TI para substituir a regra padrão em "Access controls"
     por uma que libere só os seus usuários para 10.1.164.9 em tcp:80.
   - Perdeu um notebook? Remova o aparelho no site do Tailscale.
-  - Se o McAfee bloquear, não desative a proteção: leve à TI.
+  - Se o McAfee bloquear, não desative a proteção: leve à TI.

@@ -26,16 +26,10 @@ A extensão foi convertida para rodar como **site**. A lógica dos módulos fico
 - A extensão (`manifest.json`, `background.js`, `bridge.js`) continua no repositório e funciona como antes.
 
 ## Sorter pelo Tailscale
-O navegador não deixa uma página https chamar `http://10.1.164.9` (conteúdo misto e CORS), mesmo com o Tailscale ligado.
-Por isso a máquina da empresa (a do PonteSorterEmpresa) roda `ponte-sorter/site/ponte-site.mjs`. Ela atende só em 127.0.0.1:8790,
-e o `tailscale serve` publica essa porta em `https://<maquina>.<tailnet>.ts.net`, visível só dentro da tailnet.
-- O site troca `http://10.1.164.9/...` por `https://<maquina>.<tailnet>.ts.net/__s/...`, com a chave da ponte.
-- A ponte guarda o cookie/CSRF do sorter e recusa `/sortercmd` (só consulta).
-- No site: módulo **Token → Ponte do sorter**, onde se colam o endereço e a chave.
-
-### Sem mexer na máquina da empresa (recomendado)
-A ponte do Tailscale que já existe continua igual. No computador onde o site é aberto (com o Tailscale ligado):
-1. Instale o Node.js: `winget install OpenJS.NodeJS.LTS`.
-2. Abra `ponte-sorter/site/INICIAR-NESTE-PC.cmd`. A janela mostra a chave.
-3. No site, em **Token → Ponte do sorter**: endereço `http://127.0.0.1:8790` + a chave → **Salvar e testar**.
-O navegador aceita que o site https fale com `127.0.0.1` (o próprio computador), e o programa repassa ao `10.1.164.9` pelo Tailscale.
+A ponte que já existe continua igual: o PonteSorterEmpresa compartilha o 10.1.164.9 na tailnet e o PonteSorterCasa conecta o computador.
+O navegador não deixa um site https chamar `http://10.1.164.9`, por isso o **PonteSorterCasa 1.3** também atende o site em
+`http://127.0.0.1:8790`, só neste computador, e repassa ao sorter pelo Tailscale (cookie/CSRF da sessão, só consulta, `/sortercmd` bloqueado).
+1. Abra o PonteSorterCasa 1.3 (ele passa a abrir sozinho com o Windows, perto do relógio).
+2. Clique em **Copiar chave do site**.
+3. No site: **Token → Ponte do sorter** → cole a chave → **Salvar e testar**. O endereço `http://127.0.0.1:8790` já vem preenchido.
+Na máquina da empresa nada muda.
