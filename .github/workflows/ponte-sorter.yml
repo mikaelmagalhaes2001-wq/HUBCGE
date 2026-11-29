@@ -3,7 +3,7 @@
 name: Ponte do Sorter (Windows)
 on:
   push:
-    paths: ['ponte-sorter/codigo/**', '.github/workflows/ponte-sorter.yml']
+    paths: ['ponte-sorter/codigo/**', 'ponte-sorter/PONTE-SITE.cmd', '.github/workflows/ponte-sorter.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,6 +15,21 @@ jobs:
       - name: Compilar (COMPILAR.cmd)
         shell: cmd
         run: call ponte-sorter\codigo\COMPILAR.cmd
+      - name: Testar o PONTE-SITE.cmd (sem exe)
+        shell: pwsh
+        run: |
+          $cmd = Resolve-Path ponte-sorter\PONTE-SITE.cmd
+          $p = Start-Process cmd.exe -ArgumentList '/c', "`"$cmd`"" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 40 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 2
+            $arq = "$env:LOCALAPPDATA\PonteSorterCasa\chave-do-site.txt"
+            if (Test-Path $arq) { try { $r = Invoke-RestMethod -Uri http://127.0.0.1:8790/__ping -Headers @{ 'x-hub-chave' = (Get-Content $arq).Trim() }; $r | ConvertTo-Json; $ok = [bool]$r.ok } catch { } }
+          }
+          taskkill /PID $p.Id /T /F | Out-Null
+          Start-Sleep -Seconds 2
+          if (-not $ok) { throw 'O PONTE-SITE.cmd nao abriu a ligacao com o site' }
+          Write-Host 'OK: o PONTE-SITE.cmd abriu a ligacao com o site.'
       - name: Testar o app da casa (abre e a ligação com o site responde)
         shell: pwsh
         run: |
