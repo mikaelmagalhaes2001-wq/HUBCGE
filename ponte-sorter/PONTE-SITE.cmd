@@ -23,6 +23,13 @@ function Parar-Copias {
   Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -and $_.CommandLine -like '*ponte-site.ps1*' } |
     ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
+  # qualquer outro programa (copia antiga, app da casa) segurando a porta 8790 tambem e encerrado
+  try {
+    Get-NetTCPConnection -LocalPort 8790 -State Listen -ErrorAction Stop |
+      ForEach-Object { try { Stop-Process -Id $_.OwningProcess -Force -ErrorAction Stop } catch { } }
+  } catch {
+    foreach ($l in (netstat -ano | Select-String ':8790\s.*LISTENING')) { $id = ($l.ToString().Trim() -split '\s+')[-1]; try { Stop-Process -Id ([int]$id) -Force -ErrorAction Stop } catch { } }
+  }
 }
 
 if ($modo -eq 'instalar') {
@@ -48,6 +55,8 @@ if ($modo -eq 'instalar') {
     return
   }
   $chave = (Get-Content $arq -Raw).Trim()
+  Write-Host "  Versao da ligacao: $($r.versao)"
+  if ($r.versao -ne '1.4.1') { Write-Host '  ATENCAO: esta e uma versao antiga. Feche o app Ponte do Sorter - Casa (icone perto do relogio > Sair) e rode este arquivo de novo.' -ForegroundColor Red }
   $copiou = $false; try { Set-Clipboard -Value $chave; $copiou = $true } catch { }
   Write-Host '  Ligacao ativa em http://127.0.0.1:8790' -ForegroundColor Green
   if ($r.respostaSorter -like 'HTTP*') { Write-Host "  Sorter respondendo pelo Tailscale ($($r.respostaSorter))." -ForegroundColor Green }
