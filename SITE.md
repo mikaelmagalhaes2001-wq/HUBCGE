@@ -33,3 +33,8 @@ O navegador não deixa um site https chamar `http://10.1.164.9`, por isso o **Po
 2. Clique em **Copiar chave do site**.
 3. No site: **Token → Ponte do sorter** → cole a chave → **Salvar e testar**. O endereço `http://127.0.0.1:8790` já vem preenchido.
 Na máquina da empresa nada muda.
+
+### Jeito mais simples: PONTE-SITE.cmd (sem exe)
+No seu computador (com o Tailscale da ponte conectado), dê dois cliques em `ponte-sorter/PONTE-SITE.cmd` **uma vez**.
+Ele instala a ligação com o site, que passa a abrir escondida sempre que o Windows inicia, e já copia a chave.
+No site: **Token → Ponte do sorter** → cole a chave → **Salvar e testar**. Para remover: `PONTE-SITE.cmd remover`.
