@@ -491,8 +491,24 @@ class Janela : Form
     }
 
     // ---------------------------------------------------------------- entrada
+    // Qualquer erro inesperado aparece numa mensagem e fica gravado em %LOCALAPPDATA%\<Pasta>\erro.txt (em vez de o app sumir calado).
+    static void Falhou(object erro)
+    {
+        string texto = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + Convert.ToString(erro) + Environment.NewLine;
+        string arq = "";
+        try { string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Pasta); Directory.CreateDirectory(d); arq = Path.Combine(d, "erro.txt"); File.AppendAllText(arq, texto); } catch { }
+        try { MessageBox.Show("O app encontrou um erro e precisa fechar.\n\n" + Convert.ToString(erro) + (arq.Length > 0 ? "\n\nDetalhes gravados em:\n" + arq : ""), Nome, MessageBoxButtons.OK, MessageBoxIcon.Error); } catch { }
+    }
     [STAThread]
     static void Main(string[] args)
+    {
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Falhou(e.Exception); };
+        AppDomain.CurrentDomain.UnhandledException += delegate(object o, UnhandledExceptionEventArgs e) { Falhou(e.ExceptionObject); };
+        try { Iniciar(args); }
+        catch (Exception e) { Falhou(e); }
+    }
+    static void Iniciar(string[] args)
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);

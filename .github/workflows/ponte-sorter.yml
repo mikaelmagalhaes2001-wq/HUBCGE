@@ -1,0 +1,54 @@
+# Compila os apps da Ponte do Sorter num Windows de verdade (compilador do .NET Framework 4, o mesmo do COMPILAR.cmd),
+# confere que o app da casa abre e que a ligação com o site responde, e grava os .exe/.zip em ponte-sorter/APPS.
+name: Ponte do Sorter (Windows)
+on:
+  push:
+    paths: ['ponte-sorter/codigo/**', '.github/workflows/ponte-sorter.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  compilar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar (COMPILAR.cmd)
+        shell: cmd
+        run: call ponte-sorter\codigo\COMPILAR.cmd
+      - name: Testar o app da casa (abre e a ligação com o site responde)
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path ponte-sorter\APPS\PonteSorterCasa.exe
+          $p = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) {
+            Get-Content "$env:LOCALAPPDATA\PonteSorterCasa\erro.txt" -ErrorAction SilentlyContinue
+            throw "O app fechou sozinho (codigo $($p.ExitCode))"
+          }
+          $k = (Get-Content "$env:LOCALAPPDATA\PonteSorterCasa\chave-do-site.txt").Trim()
+          $r = Invoke-RestMethod -Uri http://127.0.0.1:8790/__ping -Headers @{ 'x-hub-chave' = $k }
+          $r | ConvertTo-Json
+          if (-not $r.ok) { throw 'A ligacao com o site nao respondeu' }
+          try { Invoke-RestMethod -Uri http://127.0.0.1:8790/__ping -Headers @{ 'x-hub-chave' = 'errada' }; throw 'aceitou chave errada' }
+          catch { if ($_.Exception.Response.StatusCode.value__ -ne 401) { throw } }
+          Stop-Process $p -Force
+          Write-Host 'OK: o app abriu e a ligacao com o site respondeu.'
+      - name: Empacotar e gravar no repositorio
+        shell: pwsh
+        run: |
+          $d = 'ponte-sorter\APPS'
+          $t = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\casa"
+          Copy-Item "$d\PonteSorterCasa.exe", 'ponte-sorter\LEIA-PRIMEIRO.txt' $t
+          Compress-Archive -Force "$t\*" "$d\PonteSorter-CASA-1.3.zip"
+          $e = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\empresa"
+          Copy-Item "$d\PonteSorterEmpresa.exe", 'ponte-sorter\LEIA-PRIMEIRO.txt' $e
+          Compress-Archive -Force "$e\*" "$d\PonteSorter-EMPRESA-1.3.zip"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898315+github-actions[bot]@users.noreply.github.com'
+          git add $d
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) { git commit -m 'Ponte do Sorter: exe compilados no Windows (GitHub Actions)'; git push }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PonteSorter-1.3
+          path: ponte-sorter/APPS/*.zip
