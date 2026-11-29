@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel de Recebimento · JMS</title>
+<link rel="icon" href="icon48.png">
+<link rel="stylesheet" href="lib/leaflet/leaflet.css">
+<link rel="stylesheet" href="dashboard.css">
+<script src="embed.js"></script></head>
+<body>
+<header class="top">
+  <div class="brand"><a href="../hub.html" title="Voltar ao Hub" style="color:inherit;text-decoration:none;font-weight:600;margin-right:12px;padding:6px 10px;border:1px solid currentColor;border-radius:8px;opacity:.85">← Hub</a>
+    <img src="icon48.png" alt="" width="34" height="34">
+    <div><h1>Painel de Recebimento</h1><span id="baseLbl">Previsão de descarregamento · MG CGE</span></div>
+  </div>
+  <div class="daynav" role="group" aria-label="Dia">
+    <button id="dPrev" class="ib" title="Dia anterior" aria-label="Dia anterior">‹</button>
+    <input type="date" id="day" aria-label="Dia da chegada">
+    <button id="dNext" class="ib" title="Próximo dia" aria-label="Próximo dia">›</button>
+    <button id="dToday" class="txtb">Hoje</button>
+  </div>
+  <div class="tools">
+    <div class="pill" id="live" title="Hora de Brasília"><i class="dot live"></i><b id="clock">--:--:--</b></div>
+    <div class="pill" id="upd"><span id="updTxt">carregando…</span></div>
+    <label class="auto" title="Atualização automática"><span>Auto</span>
+      <select id="auto"><option value="0">desligado</option><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option><option value="600">10 min</option></select>
+    </label>
+    <button id="btnRefresh" class="ib" title="Atualizar agora" aria-label="Atualizar agora">↻</button>
+    <button id="btnXlsx" class="txtb" title="Baixar a planilha do dia (mesmo layout da extensão)" disabled>⬇ Planilha</button>
+    <button id="btnDesl" class="txtb" title="Planilha à parte: deslocamentos por turno (preencha o HC na aba Dash)" disabled>⬇ Deslocamentos</button>
+    <button id="btnDv" class="txtb" title="Visão em dashboard dos deslocamentos por turno, para tirar print" disabled>📊 Visão print</button>
+    <button id="btnFs" class="txtb" title="Enviar relatório completo ao bot do Feishu">📨 Feishu</button>
+    <button id="btnTv" class="ib" title="Tela cheia (painel de TV)" aria-label="Tela cheia">⛶</button>
+    <button id="btnTheme" class="ib" title="Alternar tema claro/escuro" aria-label="Tema">◐</button>
+    <button id="btnCfg" class="ib" title="Ajustes" aria-label="Ajustes">⚙</button>
+  </div>
+  <div class="bar" id="refBar"><i id="refBarI"></i></div>
+</header>
+
+<nav class="subbar" id="subbar" aria-label="Seções">
+  <div class="tabs" id="tabs" role="tablist">
+    <button role="tab" data-t="op" class="on">Operação</button>
+    <button role="tab" data-t="veic">Veículos <em id="tbVeic"></em></button>
+    <button role="tab" data-t="turnos">Turnos</button>
+    <button role="tab" data-t="orig">Origens e transportadoras</button>
+    <button role="tab" data-t="falha">Falha operacional <em id="tbFalha"></em></button>
+    <button role="tab" data-t="qual">Qualidade dos dados <em id="tbQual"></em></button>
+    <button role="tab" data-t="hist">Histórico</button>
+  </div>
+  <div class="scopes" id="scopes" aria-label="Escopo"></div>
+</nav>
+
+<div id="carga" class="carga" hidden><div class="carga-l" role="status"><b id="cargaT"></b><span id="cargaD"></span><em id="cargaP"></em></div><div class="carga-b" id="cargaB" role="progressbar" aria-label="Carregamento do recebimento" aria-valuemin="0" aria-valuemax="100"><i id="cargaI"></i></div></div>
+<div id="msg" class="msg" role="status" hidden></div>
+
+<main id="main" hidden>
+  <div class="fbar" id="fbar" hidden></div>
+
+  <!-- ===== OPERAÇÃO ===== -->
+  <div class="view" data-view="op">
+  <section class="kpis" id="kpis" aria-label="Indicadores"></section>
+  <div class="kdet" id="kdet" hidden></div>
+
+  <section class="card aovivo" id="aoVivo" hidden aria-label="Descarga ao vivo">
+    <div class="ch">
+      <div><h2>Descarga ao vivo · veículo por veículo</h2><small id="avInfo" role="status"></small></div>
+      <div class="mtools"><div class="avresumo" id="avResumo"></div>
+        <label class="auto" title="De quanto em quanto tempo os bipes são consultados"><span>A cada</span><select id="avSeg"><option value="10" selected>10 s</option><option value="15">15 s</option><option value="30">30 s</option><option value="60">1 min</option></select></label>
+        <button type="button" class="txtb sm" id="avAgora">Ler agora</button><button type="button" class="txtb sm" id="avPausa">Pausar</button></div>
+    </div>
+    <div class="avrol" id="avCorpo"></div>
+  </section>
+
+
+  <section class="mapgrid">
+    <div class="card mapcard">
+      <div class="ch">
+        <div><h2>Mapa de rotas</h2><small id="mapSub"></small></div>
+        <div class="mtools">
+          <div class="seg" id="mapMode"><button data-m="fleet" class="on">Frota</button><button data-m="route" disabled>Rota selecionada</button></div>
+          <select id="routeSel" aria-label="Escolher rota"></select>
+          <button class="txtb sm" id="btnSat" title="Alternar mapa/satélite">Satélite</button>
+          <button class="txtb sm on" id="btnRings" title="Anéis de distância">Anéis km</button>
+          <button class="txtb sm" id="btnTrails" title="Mostrar rastros e linhas até o destino de toda a frota">Rastros</button>
+          <button class="txtb sm" id="btnFit" title="Enquadrar">⌖ Enquadrar</button>
+        </div>
+      </div>
+      <div class="mapwrap">
+        <div id="map"></div>
+        <div class="hud" id="hud" hidden></div>
+        <div class="maplegend" id="mapLegend"></div>
+        <div class="nomap" id="noMap" hidden></div>
+      </div>
+      <div class="strip" id="strip"></div>
+    </div>
+    <aside class="card side" id="side"></aside>
+  </section>
+
+
+    <section class="grid2">
+      <div class="card"><div class="ch"><div><h2>Chegadas por hora</h2><small id="horaSub"></small></div>
+        <div class="seg" id="hBasis"><button data-b="plan" class="on">Planejado</button><button data-b="eta">Real / previsto</button></div></div>
+        <div id="horas"></div></div>
+      <div class="card"><div class="ch"><div><h2>Acumulado do período</h2><small>plano × real/previsão (pacotes)</small></div></div><div id="acum"></div></div>
+    </section>
+
+    <section class="card semana" id="semana" aria-label="Recebimento dia a dia">
+      <div class="ch"><div><h2>Recebimento dia a dia · 7 dias para trás e 7 para frente</h2><small id="semanaInfo" role="status"></small></div>
+        <div class="mtools"><button type="button" class="txtb sm" id="semanaAgora">Atualizar</button></div></div>
+      <div id="semanaCorpo"></div>
+    </section>
+  </div>
+
+  <!-- ===== VEÍCULO A VEÍCULO ===== -->
+  <div class="view" data-view="veic" hidden>
+  <section class="card tcard" id="tcard">
+    <div class="ch">
+      <div><h2>Veículo a veículo</h2><small id="nViagens"></small></div>
+      <div class="ttools">
+        <div class="seg" id="vView"><button data-v="table" class="on">Tabela</button><button data-v="cards">Cartões</button></div>
+        <input type="search" id="q" placeholder="Buscar ID, rota, origem, placa, motorista…  ( / )" aria-label="Buscar">
+        <select id="fStatus" aria-label="Situação"></select>
+        <span id="cSortW" hidden><select id="cSort" aria-label="Ordenar cartões"></select></span>
+        <button class="chip" id="fAtraso">atrasadas</button>
+        <button class="chip" id="fGps">com sinal</button>
+        <button class="chip" id="fDados">⚠ dados</button>
+        <div class="colw"><button class="chip" id="colBtn">Colunas ▾</button><div class="colmenu" id="colMenu" hidden></div></div>
+        <button class="chip" id="btnCsv" title="Baixar a lista filtrada, com todas as colunas">⬇ CSV</button>
+      </div>
+    </div>
+    <div class="twrap" id="twrap"><table id="tbl"></table></div>
+    <div class="vgrid" id="vgrid" hidden></div>
+    <div class="note">Clique numa linha para abrir todos os dados do veículo · o botão do mapa leva à rota na tela Operação · atalhos: / buscar · v alterna tabela/cartões · r atualiza · t tema · f tela cheia · Esc fecha.</div>
+  </section>
+
+  </div>
+
+  <!-- ===== TURNOS ===== -->
+  <div class="view" data-view="turnos" hidden>
+    <section class="grid3" id="vTurnos"></section>
+  </div>
+
+  <!-- ===== ORIGENS E TRANSPORTADORAS ===== -->
+  <div class="view" data-view="orig" hidden>
+    <section class="grid2c">
+      <div class="card"><div class="ch"><div><h2>Origens</h2><small>viagens, pacotes, atrasos · clique para filtrar</small></div></div><div id="byOrigem"></div></div>
+      <div class="card"><div class="ch"><div><h2>Faixas de atraso</h2><small>quanto do período está dentro / fora do prazo</small></div></div><div id="byBand"></div></div>
+    </section>
+    <section class="grid1">
+      <div class="card"><div class="ch"><div><h2>Transportadoras</h2><small>pontualidade, tempo de viagem e de descarga</small></div></div><div id="byTransp"></div></div>
+    </section>
+  </div>
+
+  <!-- ===== FALHA OPERACIONAL ===== -->
+  <div class="view" data-view="falha" hidden>
+    <section class="card"><div class="ch"><div><h2>Análise por data ou período · foco no check-in</h2><small>escolha o dia ou o intervalo (até 14 dias), veja gráficos e ofensores e exporte a planilha completa do módulo</small></div></div><div id="fPeriodo" style="padding:4px 14px 14px"></div></section>
+    <section class="kpis" id="fKpis"></section>
+    <section class="card"><div class="ch"><div><h2>Ao vivo · dia do painel</h2><small>detectada a cada atualização, sobre a linha do tempo de cada viagem (chegada, saída, lacre, deslacre, bipes) · clique na viagem para abrir o detalhe</small></div><div class="fchips" id="fFilt"></div></div><div id="vFalha"></div></section>
+    <div class="grid2" id="fRank"></div>
+  </div>
+
+  <!-- ===== QUALIDADE DOS DADOS ===== -->
+  <div class="view" data-view="qual" hidden>
+    <section class="kpis" id="qKpis"></section>
+    <section class="card"><div class="ch"><div><h2>Inconsistências nos dados do JMS</h2><small>agrupadas por tipo · clique no veículo para abrir o detalhe</small></div></div><div id="vQual"></div></section>
+  </div>
+
+  <!-- ===== HISTÓRICO ===== -->
+  <div class="view" data-view="hist" hidden>
+    <section class="card"><div class="ch"><div><h2>Histórico dos dias consultados</h2><small>gravado neste navegador a cada atualização do painel</small></div></div><div id="vHist"></div></section>
+  </div>
+  <footer class="foot">Fontes: JMS (viagens, bipes, paradas) · Techis (posição, km, ETA) · rotas por estrada: OSRM · mapas: Mapbox/OpenStreetMap. Previsões são estimativas e variam com trânsito e paradas.</footer>
+</main>
+
+<aside class="drawer" id="drawer" hidden><div class="dback"></div><div class="dpanel" id="dpanel"></div></aside>
+<div id="toasts" aria-live="polite"></div>
+
+<dialog id="fsDlg">
+  <h3>📨 Relatório para o Feishu</h3>
+  <p class="hint" style="margin:-6px 0 12px">Envia ao grupo, pelo bot, a previsão de chegada de cada veículo (distância, previsto × planejado) e, se quiser, o resumo geral e a análise por turno.</p>
+  <div class="fgrid">
+    <label class="w2">Link do webhook do bot <input id="fsUrl" autocomplete="off"></label>
+    <label>Segredo de assinatura (opcional) <input id="fsSecret" type="password" autocomplete="off"></label>
+    <label>Palavra-chave do bot (opcional) <input id="fsKw" autocomplete="off"></label>
+    <label class="w2">Envio automático (com o painel aberto)
+      <select id="fsAuto"><option value="0">desligado</option><option value="15">a cada 15 min</option><option value="30">a cada 30 min</option><option value="60">a cada 1 hora</option><option value="120">a cada 2 horas</option></select></label>
+  </div>
+  <div class="sh2" style="margin:14px 0 6px">O que enviar</div>
+  <div class="fsec" id="fsSecoes"></div>
+  <div class="note" id="fsPrev"></div>
+  <pre class="fslog" id="fsLog"></pre>
+  <div class="dlgb"><button type="button" id="fsTeste" class="txtb">Enviar teste</button><button type="button" id="fsClose" class="txtb">Fechar</button><button type="button" id="fsEnviar" class="txtb pri">📨 Enviar relatório agora</button></div>
+</dialog>
+
+<dialog id="cfg">
+  <form method="dialog" id="cfgForm">
+    <h3>Ajustes do painel</h3>
+    <div class="fgrid">
+      <label>Código da base <input id="cBaseCode"></label>
+      <label>Sigla na rota <input id="cBaseSimple"></label>
+      <label>Dias de saída anteriores <input id="cBack" type="number" min="1" max="10"></label>
+      <label>Tolerância de atraso (min) <input id="cTol" type="number" min="0" max="120"></label>
+      <label class="w2">Destino lat, lng <input id="cDest"></label>
+      <label>Techis usuário <input id="cTUser" autocomplete="off"></label>
+      <label>Techis senha <input id="cTPass" type="password" autocomplete="off"></label>
+      <label class="chk w2"><input id="cOsrm" type="checkbox"> Calcular rota por estrada até o destino (OSRM) — distância e tempo</label>
+      <label class="chk w2"><input id="cGeo" type="checkbox"> Localizar paradas pelo nome no mapa (aproximado, Nominatim)</label>
+    </div>
+    <p class="hint">Usuário e senha da Techis ficam só neste navegador. O histórico de posições de cada viagem também fica só aqui e aumenta a cada atualização.</p>
+    <div class="dlgb"><button value="cancel" class="txtb">Cancelar</button><button value="ok" id="cSave" class="txtb pri">Salvar e atualizar</button></div>
+  </form>
+</dialog>
+
+<script src="../lib/exceljs.min.js"></script>
+<script src="../lib/jszip.min.js"></script>
+<script src="lib/leaflet/leaflet.js"></script>
+<script src="../jmsclass.js"></script>
+<script src="core.js"></script>
+<script src="collector.js"></script>
+<script src="techis.js"></script>
+<script src="falha-op.js"></script>
+<script src="falha-rel.js"></script>
+<script src="desloc.js"></script>
+<script src="desloc-view.js"></script>
+<script src="falha-xlsx.js"></script>
+<script src="falha-ui.js"></script>
+<script src="dash-util.js"></script>
+<script src="dash-data.js"></script>
+<script src="dash-demo.js"></script>
+<script src="dash-map.js"></script>
+<script src="dash-veh.js"></script>
+<script src="dash-feishu.js"></script>
+<script src="dash-xlsx.js"></script>
+<script src="dash-views.js"></script>
+<script src="aovivo.js"></script>
+<script src="recebido-dia.js"></script>
+<script src="carteira.js"></script>
+<script src="receb-tela.js"></script>
+<script src="dash-ui.js"></script>
+<script src="semana.js"></script>
+</body>
+</html>

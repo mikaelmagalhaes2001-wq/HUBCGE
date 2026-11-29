@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel de Saída · JMS</title>
+<link rel="icon" href="../previsao/icon48.png">
+<link rel="stylesheet" href="../previsao/dashboard.css">
+<link rel="stylesheet" href="saida.css">
+<script src="../previsao/embed.js"></script><link rel="stylesheet" href="../previsao/lib/leaflet/leaflet.css"><link rel="stylesheet" href="carga-aovivo.css"></head>
+<body>
+<header class="top">
+  <div class="brand"><a href="../hub.html" title="Voltar ao Hub" style="color:inherit;text-decoration:none;font-weight:600;margin-right:12px;padding:6px 10px;border:1px solid currentColor;border-radius:8px;opacity:.85">← Hub</a>
+    <img src="../previsao/icon48.png" alt="" width="34" height="34">
+    <div><h1>Painel de Saída</h1><span id="baseLbl">Carregamento e saída de veículos · MG CGE</span></div>
+  </div>
+  <div class="daynav" role="group" aria-label="Dia">
+    <button id="dPrev" class="ib" title="Dia anterior" aria-label="Dia anterior">‹</button>
+    <input type="date" id="day" aria-label="Dia da saída planejada">
+    <button id="dNext" class="ib" title="Próximo dia" aria-label="Próximo dia">›</button>
+    <button id="dToday" class="txtb">Hoje</button>
+  </div>
+  <div class="tools">
+    <div class="pill" id="live" title="Hora de Brasília"><i class="dot live"></i><b id="clock">--:--:--</b></div>
+    <div class="pill" id="upd"><span id="updTxt">carregando…</span></div>
+    <label class="auto" title="Atualização automática"><span>Auto</span>
+      <select id="auto"><option value="0">desligado</option><option value="60">1 min</option><option value="120">2 min</option><option value="300" selected>5 min</option><option value="600">10 min</option></select>
+    </label>
+    <button id="btnRefresh" class="ib" title="Atualizar agora" aria-label="Atualizar agora">↻</button>
+    <button id="btnXlsx" class="txtb" title="Baixar a planilha completa do dia" disabled>⬇ Planilha</button>
+    <button id="btnCarga" class="txtb" title="Baixar a planilha do carregamento (sacas, remessas, tempos)" disabled>⬇ Carregamento</button>
+    <button id="btnCfg" class="ib" title="Ajustes" aria-label="Ajustes">⚙</button>
+    <button id="btnTv" class="ib" title="Tela cheia" aria-label="Tela cheia">⛶</button>
+    <button id="btnTheme" class="ib" title="Tema claro/escuro" aria-label="Tema">◐</button>
+  </div>
+  <div class="bar" id="refBar"><i id="refBarI"></i></div>
+</header>
+
+<nav class="subbar" id="subbar" aria-label="Seções">
+  <div class="tabs" id="tabs" role="tablist">
+    <button role="tab" data-t="simples" class="on">Saídas de hoje</button>
+    <button role="tab" data-t="op">Operação (detalhado)</button>
+    <button role="tab" data-t="veic">Veículos <em id="tbVeic"></em></button>
+    <button role="tab" data-t="torre">Torre de controle</button>
+    <button role="tab" data-t="ana">Análises</button>
+    <button role="tab" data-t="jan">Janelas de carregamento</button>
+    <button role="tab" data-t="turnos">Turnos</button>
+    <button role="tab" data-t="dest">Destinos e veículos</button>
+    <button role="tab" data-t="qual">Qualidade dos dados <em id="tbQual"></em></button>
+    <button role="tab" data-t="piso">Piso e estimativas</button>
+    <button role="tab" data-t="kpicarga">Indicadores de carga</button>
+  </div>
+  <div class="scopes" id="scopes" aria-label="Escopo"></div>
+</nav>
+
+<div id="msg" class="msg" role="status" hidden></div>
+
+<section class="cargavivo" id="cargaVivo" aria-label="Carregamento ao vivo">
+  <div class="cvh"><div><h2>Carregamento ao vivo · veículo por veículo</h2><small id="cvInfo" role="status"></small></div>
+    <div class="cvferr"><div class="cvresumo" id="cvResumo"></div><label>A cada <select id="cvSeg"><option value="10" selected>10 s</option><option value="15">15 s</option><option value="30">30 s</option><option value="60">1 min</option></select></label><button type="button" id="cvAgora">Ler agora</button><button type="button" id="cvPausa">Pausar</button></div></div>
+  <div id="cvCorpo"></div>
+</section>
+<main id="main" hidden>
+  <div class="view" data-view="simples" hidden>
+    <section class="kpis" id="sKpis" aria-label="Resumo"></section>
+    <div id="sPiso"></div>
+    <section class="grid2c umacoluna">
+      <div class="card"><div class="ch"><div><h2>Saídas de hoje</h2><small id="sSub">rota, previsão e situação do carregamento · clique numa linha para abrir</small></div><button class="chip" id="sXlsx">⬇ Planilha</button></div><div class="twrap" style="max-height:640px"><table id="sTbl" class="stt"></table></div></div>
+      <div class="card"><div class="ch"><div><h2>Por turno</h2><small>saída planejada · QTD = remessas</small></div></div><div id="sTurno"></div>
+        <div class="ch" style="margin-top:14px"><div><h2>Carregamento agora</h2><small>quem está no pátio</small></div></div><div id="sPatio"></div></div>
+    </section>
+  </div>
+  <div class="view" data-view="op" hidden>
+    <section class="kpis" id="kpis" aria-label="Indicadores"></section>
+    <div class="kdet" id="kdet" hidden></div>
+    <section class="grid3">
+      <div class="card"><div class="ch"><div><h2>Próximas saídas</h2><small>ainda no pátio, pela saída planejada</small></div></div><div id="proximas"></div></div>
+      <div class="card"><div class="ch"><div><h2>Saídas por hora</h2><small id="horaSub">saída planejada · cor = situação</small></div>
+        <div class="seg" id="hBasis"><button data-b="viagens" class="on">Viagens</button><button data-b="remessas">Remessas</button><button data-b="sacas">Sacas</button></div></div><div id="horas"></div></div>
+      <div class="card"><div class="ch"><div><h2>Acumulado do dia</h2><small>plano × real × previsto</small></div></div><div id="acum"></div></div>
+    </section>
+    <section class="grid2">
+      <div class="card"><div class="ch"><div><h2>Atenção agora</h2><small>riscos altos e médios · clique para abrir a viagem</small></div></div><div id="alertas"></div></div>
+      <div class="card"><div class="ch"><div><h2>Pátio de carregamento</h2><small>viagens carregando ao mesmo tempo, por hora</small></div></div><div id="ocup"></div></div>
+    </section>
+    <section class="grid1">
+      <div class="card"><div class="ch"><div><h2>Em rota agora</h2><small id="rotaSub">veículos que já saíram da base: onde estão e quando chegam</small></div></div><div id="rota"></div></div>
+    </section>
+    <section class="grid2">
+      <div class="card"><div class="ch"><div><h2>Janelas de carregamento</h2><small>desempenho por horário de saída planejada</small></div></div><div id="janResumo"></div></div>
+      <div class="card"><div class="ch"><div><h2>Atividade ao vivo</h2><small>mudanças desde a última atualização do JMS</small></div></div><div id="atividade"></div></div>
+    </section>
+  </div>
+
+  <div class="view" data-view="ana" hidden>
+    <section class="grid2c">
+      <div class="card"><div class="ch"><div><h2>Leitura crítica do dia</h2><small>gerada automaticamente com os horários do JMS</small></div></div><div id="anaLeitura"></div></div>
+      <div class="card"><div class="ch"><div><h2>Faixas de atraso de saída</h2><small>quanto do período saiu dentro / fora do horário</small></div></div><div id="anaBand"></div>
+        <div class="ch" style="margin-top:14px"><div><h2>Causas dos atrasos</h2><small>causa provável pelos horários da viagem</small></div></div><div id="anaCausa"></div></div>
+    </section>
+    <section class="grid2">
+      <div class="card"><div class="ch"><div><h2>Duração do carregamento</h2><small>viagens por faixa de duração (início → fim)</small></div></div><div id="anaCarga"></div></div>
+      <div class="card"><div class="ch"><div><h2>Linhas: volume, produtividade e pontualidade</h2><small>ordenadas por volume carregado</small></div></div><div id="anaLinhas"></div></div>
+    </section>
+  </div>
+  <div class="view" data-view="veic" hidden>
+    <section class="card tcard">
+      <div class="ch">
+        <div><h2>Veículo a veículo</h2><small id="nViagens"></small></div>
+        <div class="ttools">
+          <div class="seg" id="vView"><button data-v="table" class="on">Tabela</button><button data-v="cards">Cartões</button></div>
+          <select id="fStatus" aria-label="Situação"></select>
+          <select id="fLinha" aria-label="Tipo de linha"><option value="">principais + secundárias</option><option value="P">só principais</option><option value="S">só secundárias</option></select>
+          <button class="chip" id="fAtraso">atrasadas</button>
+          <button class="chip" id="fRisco">risco alto</button>
+          <button class="chip" id="fSemVeic">sem veículo</button>
+          <button class="chip" id="btnCsv" title="Baixar a lista filtrada">⬇ CSV</button>
+        </div>
+      </div>
+      <div class="sbar">
+        <div class="sbox"><span class="sico">🔍</span><input type="search" id="q" autocomplete="off" placeholder="Buscar viagem: placa, linha, destino, motorista, lote, ID…   exemplos:  placa:ABC  destino:CHV  lote:17:00  -cancelada  ( / )" aria-label="Buscar viagem"><button type="button" id="qclear" class="qx" hidden title="Limpar busca">✕</button></div>
+        <span id="qcount" class="qcount"></span>
+        <div id="qhelp" class="qhelp"><small>Filtrar por:</small><button data-k="placa">placa</button><button data-k="linha">linha</button><button data-k="destino">destino</button><button data-k="motorista">motorista</button><button data-k="lote">lote</button><button data-k="hora">hora</button><button data-k="tipo">tipo</button><button data-k="situacao">situação</button><button data-k="risco">risco</button><button data-k="id">ID</button></div>
+        <div id="qchips" class="qchips"></div>
+      </div>
+      <div class="twrap" id="twrap"><table id="tbl"></table></div>
+      <div class="vgrid" id="vgrid" hidden></div>
+      <div class="note">Clique numa linha para ver a linha do tempo do carregamento e todos os dados do veículo.</div>
+    </section>
+  </div>
+
+  <div class="view" data-view="torre" hidden>
+    <section class="kpis" id="tKpis" aria-label="Indicadores da torre"></section>
+    <section class="mapgrid">
+      <div class="card mapcard">
+        <div class="ch"><div><h2>Mapa · veículos em rota</h2><small id="tmSub">posição da Techis dos veículos que já saíram</small></div>
+          <div class="mtools"><button class="txtb sm" id="tmSat" title="Alternar mapa/satélite">Satélite</button><button class="txtb sm" id="tmFit" title="Enquadrar todos">⌖ Enquadrar</button></div></div>
+        <div class="mapwrap"><div id="torreMapa"></div><div class="maplegend" id="tmLeg"><span><i style="background:#15803d"></i>no plano</span><span><i style="background:#b45309"></i>parado</span><span><i style="background:#c8102e"></i>atrasado</span><span>P principal · S secundária</span></div></div>
+      </div>
+      <aside class="card side" id="tSide"></aside>
+    </section>
+    <section class="card"><div class="ch"><div><h2>Quadro por fase</h2><small>todas as saídas do dia · clique para abrir a viagem</small></div></div><div id="vTorre"></div></section>
+  </div>
+  <div class="view" data-view="jan" hidden><div id="vJan"></div></div>
+  <div class="view" data-view="turnos" hidden><section class="grid3" id="vTurnos"></section></div>
+  <div class="view" data-view="dest" hidden><div id="vDest"></div></div>
+  <div class="view" data-view="qual" hidden>
+    <section class="kpis" id="qKpis"></section>
+    <section class="card"><div class="ch"><div><h2>Inconsistências e pontos de atenção</h2><small>agrupados por tipo · clique na viagem para abrir o detalhe</small></div></div><div id="vQual"></div></section>
+  </div>
+  <div class="view" data-view="piso" hidden><div id="vPiso"></div></div>
+  <div class="view" data-view="kpicarga" hidden><div id="vKpiCarga"></div></div>
+  <footer class="foot">Fontes: JMS (lista de viagens, rota da viagem com início/fim de carregamento, lote e lacre, e bipes de carregamento, selo do lacre). O fim de carregamento do JMS (hora do último bipe) não é tratado como carga encerrada. Causas e riscos são classificações analíticas sobre esses horários.</footer>
+</main>
+
+<div id="toasts" aria-live="polite"></div>
+<aside class="drawer" id="drawer" hidden><div class="dback"></div><div class="dpanel" id="dpanel"></div></aside>
+
+<dialog id="cfg">
+  <form method="dialog">
+    <h3>Ajustes do painel de saída</h3>
+    <div class="fgrid">
+      <label>Unidade de origem (código) <input id="cSc"></label>
+      <label>Tolerância de saída (min) <input id="cTol" type="number" min="0" max="120"></label>
+      <label>Antecedência de risco (min) <input id="cRisco" type="number" min="15" max="600"></label>
+      <label>Lacrada sem sair após (min) <input id="cLacre" type="number" min="5" max="240"></label>
+      <label class="chk w2"><input id="cDet" type="checkbox"> Ler a rota e os bipes de cada viagem (janela de carregamento, lote, lacre)</label>
+      <label class="chk w2"><input id="cGps" type="checkbox"> Rastrear os veículos que já saíram pela Techis (posição, velocidade, km restante e chegada prevista)</label>
+      <label>Usuário Techis <input id="cTu" autocomplete="off"></label>
+      <label>Senha Techis <input id="cTp" type="password" autocomplete="off"></label>
+    </div>
+    <div class="dlgb"><button value="cancel" class="txtb">Cancelar</button><button value="ok" id="cSave" class="txtb pri">Salvar e atualizar</button></div>
+  </form>
+</dialog>
+
+<script src="../sorter/jmsprog.js"></script>
+<script src="motor-pre.js"></script>
+<script src="../previsao/lib/leaflet/leaflet.js"></script>
+<script src="../previsao/dash-util.js"></script>
+<script src="../previsao/techis.js"></script>
+<script src="../jmsclass.js"></script>
+<script src="../core.js"></script>
+<script src="../prazocore.js"></script>
+<script src="../plano-docas.js"></script>
+<script src="../saidacore.js"></script>
+<script src="pisocore.js"></script>
+<script src="../lib/exceljs.min.js"></script>
+<script src="painel.js"></script>
+<script src="pisoui.js"></script>
+<script src="motor.js"></script>
+<script src="../backlogcore.js"></script>
+<script src="backlog-motor.js"></script>
+<script src="carga-aovivo.js"></script>
+</body></html>

@@ -1,0 +1,63 @@
+﻿PONTE DO SORTER - usar o sorter (10.1.164.9) de qualquer rede
+==============================================================
+
+SÃO DOIS APLICATIVOS
+  PonteSorterEmpresa.exe  -> no computador que fica sempre na base, na rede do sorter
+  PonteSorterCasa.exe     -> nos computadores de fora
+
+  Máquina da empresa  <== Tailscale (rede privada e criptografada) ==>  Máquina de fora
+  De fora, o navegador, o módulo Sorter e o Análises Wesley usam o mesmo endereço http://10.1.164.9.
+  Só o endereço do sorter é compartilhado. Nenhuma porta é aberta no roteador.
+  Os aplicativos não repassam tráfego: eles só controlam o Tailscale oficial.
+
+ANTES (uma vez)
+  - Autorização da TI. Se o McAfee reclamar, peça a ela para liberar os apps:
+    eles não têm assinatura digital. O código está em codigo\PonteSorterApp.cs.
+  - Uma conta no Tailscale com verificação em duas etapas. Quem entrar nela alcança o sorter.
+    Confira no site o plano e os termos para uso em empresa.
+
+MÁQUINA DA EMPRESA
+  1. Abra PonteSorterEmpresa.exe e aceite abrir como administrador.
+  2. Marque a autorização da TI e clique em "Instalar e ligar". Confirme.
+     O app instala o próprio app e o Tailscale, grava a energia e compartilha o sorter.
+  3. Só na primeira vez, o que ninguém pode fazer por você:
+     a) entrar na sua conta no navegador que abrir;
+     b) no site que abrir: menu "..." deste computador > Edit route settings >
+        marque 10.1.164.9/32 > Save. No mesmo menu: Disable key expiry.
+
+MÁQUINAS DE FORA
+  1. Abra PonteSorterCasa.exe, clique em "Instalar e conectar" e confirme.
+     Se o Windows pedir permissão para instalar o Tailscale, aceite.
+  2. Só na primeira vez: entre com a MESMA conta.
+
+DEPOIS DA PRIMEIRA VEZ
+  Funciona sozinho: o Tailscale inicia com o Windows nas duas máquinas e guarda a conta
+  e os ajustes. Em casa nem precisa abrir o app: use o Hub CGE normalmente.
+  Se a instalação automática do Tailscale falhar, o app abre a página oficial;
+  instale por lá e clique no botão vermelho de novo.
+
+COMPUTADOR SEMPRE LIGADO (máquina da empresa)
+  - Com o app aberto, o Windows não suspende nem apaga a tela.
+  - "Instalar e ligar" grava no Windows, na tomada e na bateria: tela, suspensão, hibernação
+    e disco em "nunca", hibernação desativada e fechar a tampa não faz nada.
+    Isso continua valendo com o app fechado. Os valores antigos não são guardados:
+    para voltar atrás, use Configurações > Sistema > Energia (e "powercfg /hibernate on").
+  - Fechar a janela só esconde o app perto do relógio. Para encerrar: botão direito no ícone > Sair.
+  - Depois de instalado, ele abre sozinho quando o usuário entra no Windows.
+  - O app NÃO impede: queda de energia, desligar ou reiniciar à mão, reinício do Windows Update
+    nem regra de energia imposta pela empresa. Peça à TI para agendar as atualizações e, na BIOS,
+    ative "ligar quando a energia voltar". O Tailscale roda como serviço e a ponte volta mesmo
+    antes de alguém entrar no Windows.
+
+MÁQUINAS DE FORA
+  1. Abra PonteSorterCasa.exe e clique em "Instalar o app".
+  2. "Conectar" e entre com a MESMA conta.
+  3. "Abrir o sorter", ou use o Hub CGE normalmente.
+
+ATENÇÃO
+  - Não é somente leitura: de fora, o sorter responde como se você estivesse na base.
+    O Hub CGE só consulta; não envia comandos.
+  - Para limitar ao acesso web, peça à TI para substituir a regra padrão em "Access controls"
+    por uma que libere só os seus usuários para 10.1.164.9 em tcp:80.
+  - Perdeu um notebook? Remova o aparelho no site do Tailscale.
+  - Se o McAfee bloquear, não desative a proteção: leve à TI.

@@ -1,0 +1,70 @@
+{
+  "manifest_version": 3,
+  "name": "Hub CGE · Análises JMS (J&T)",
+  "version": "2.114.0",
+  "description": "Hub de análise do JMS para o CGE: recebimento, expedição, expedido mas não chegou (gerador de bases ENC), registro inteligente, SemMov, previsão de descarga, avarias, extravios, consulta de NF-e e token. Usa a sessão do JMS aberta no navegador.",
+  "permissions": [
+    "webRequest",
+    "storage",
+    "declarativeNetRequest",
+    "scripting",
+    "tabs",
+    "downloads",
+    "contextMenus",
+    "alarms",
+    "offscreen",
+    "unlimitedStorage",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://*.jtjms-br.com/*",
+    "https://consultadanfe.com/*",
+    "https://portal.techis.com.br/*",
+    "https://sorter-mapa-contagem.vercel.app/*",
+    "https://open.feishu.cn/*",
+    "https://open.larksuite.com/*",
+    "https://radar-expedido-nao-chegou.vercel.app/*",
+    "https://registro-inteligente.vercel.app/*",
+    "http://10.1.164.9/*",
+    "https://hooks.slack.com/*",
+    "https://discord.com/*",
+    "https://*.webhook.office.com/*",
+    "https://*.office.com/*",
+    "https://*.logic.azure.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Hub CGE",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ruleset_nfe",
+        "enabled": true,
+        "path": "rules_nfe.json"
+      }
+    ]
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6K51sy04JB4m9ctHvR36H+tKoZoRTXNJOZPIIwlvqgRpx91x8V8VdpVJYZJ7qYYTdPp0jidrP1UpGLr1akJJZiRcdZKlKVS5BmoIohX45ZgVQG2JjCSqBf6l7kBEDm9Es3quSzyeKJ/rWCw2ykLXFQVl+2+mY+Ee3Re0YnlNmdPFRs9Ep6Gn302MBeTATMVr7ToddEUU0kEQipNxIHO8OZ29BSMCQmOdrdUwB9H9CWtPewTcqJpaJucdjq20ciC4lzx3LOpxAvYBO538nGUpnupbMZdehDcVTVh9g9CMKj+w/P0Ddt2hqkWfaOgeu0LK5/fCQFQxwRI0rZhcfyJSmQIDAQAB"
+}

@@ -1,0 +1,885 @@
+﻿2.114.0 (29/11/2026) - Rejeito manual na produção do dia (sorter)
+- Processado do dia e de cada hora = peças do sorter + rejeito manual (balanças 23, 24 e 25) que não caiu em
+  saída do sorter. Pacote pesado na balança que também passou no sorter não soma de novo.
+- Vale no mapa (Produção do dia e gráfico hora a hora), na visão geral (Processado hoje e meta), nas metas
+  por hora e turno e no bot do Feishu (hora, acumulado, hora a hora, gráfico, meta e projeção).
+- Taxas de rejeito e aproveitamento continuam calculadas como antes. Com o mapa filtrado por linha, o manual
+  fica de fora. Sem o JMS ou com a lista do dia carregando, o número sai com ≥ e a tela diz o que falta.
+- A lista de peças do dia agora vai até 400 mil registros (antes parava em 120 mil; em dia grande o painel
+  aberto no fim do dia podia ficar sem o começo). Carga que falha no meio é refeita.
+- Turnos, Relatório hora a hora, alerta de meta e fechamento de turno (Feishu) também contam o manual no
+  processado. Cada turno usa o horário de cada pacote. O T3 que virou o dia sai com ≥ (só o manual de hoje é
+  lido). Com o manual incompleto, o alerta de meta não dispara. Histórico de dias anteriores, períodos, relatório
+  semanal, indução e linha continuam só com o sorter.
+- Mapa: cartão "Produção manual" ao vivo ao lado de "Produção do dia".
+- App Windows Sorter Monitor 2.19.0 e app Android 1.1.0 (pasta ..\SorterMonitorMobile) com a mesma tela.
+- Painel de Recebimento: o recebido sai do contador bipe a bipe (lista de descarga de cada veículo, uma remessa
+  por dia, sem etiquetas de saca BR). Corrigida a volta para o número antigo (cerca de 60 mil) quando o painel
+  era recarregado ou um veículo falhava. Barra de carregamento com passo, veículos lidos e aviso de conclusão;
+  enquanto lê, os cartões mostram "…" ou "≥" e o envio ao Feishu espera.
+- Volume previsto = Descarregado + Pendente. Cada veículo fica em um só dia (o da chegada; sem chegada, o da
+  previsão). O pendente baixa a cada bipe. Veículo que chegou antes e ainda descarrega entra.
+- Novo módulo "Recebimento TV" (menu e página inicial). App de TV (..\RecebimentoCGE) 1.1.0, gerado da mesma tela
+  (previsao\tv.html, tv.css, tv.js).
+- Análises Wesley: carga do veículo pela mesma conta do painel; etiquetas de saca BR fora do recebimento.
+- Análises Wesley, Recebimento: sai dos bipes de descarga lidos na lista de CADA veículo. O pacote conta no dia e
+  no turno do bipe de recebimento dele, uma vez no dia (em dois veículos, fica no do 1º bipe). Veículo que chegou
+  antes e ainda descarregou no dia entra; bipe depois das 23:59 conta no dia seguinte; veículo sem chegada
+  registrada entra marcado; bipe sem viagem não entra. Detalhe: de quais veículos veio, por turno, veículo a
+  veículo (chegada, 1º e último bipe, total descarregado, em outro dia) e hora a hora. Depois de atualizar, os
+  dias são relidos; enquanto isso o cartão fica sem número.
+- Análises Wesley, rejeito manual: aba do JMS travada, descartada ou que falha não segura mais a leitura. A tela
+  diz o que falta (etapa na fila, falha do JMS, sem sessão) e avisa quando a extensão não foi recarregada.
+- Barra de leitura do JMS em todos os módulos (sorter\jmsprog.js): consultas respondidas, aguardando, falhas e
+  tempo. A porcentagem só aparece quando o total é conhecido; sem total, a barra fica em movimento.
+
+2.113.0 (29/11/2026) - Processado real e Rejeito total
+- Análises Wesley: o card Processado real mostra a composição (no sorter + batidos fora do sorter + rejeito
+  manual). Batido fora do sorter = carregado solto, sem saca, que não passou no sorter nem no rejeito manual.
+- Análises Wesley: o card Rejeito total mostra os tipos do sorter e o rejeito manual (balanças 23, 24 e 25).
+- Processado real sem repetição: cada pacote conta uma vez no dia, mesmo passando em várias etapas ou várias
+  vezes no sorter (ordem: sorter, depois rejeito manual, depois batido; vale a hora em que foi contado).
+  A tabela "Sem repetição" mostra o que foi lido e o que saiu. O Rejeito total segue contando cada rejeição.
+- Sem bipe na expedição: aba do JMS travada ou descartada não derruba mais a consulta; usa outra aba ou
+  consulta direto, e os lotes que falharem têm uma segunda tentativa.
+- App Windows Sorter Monitor 2.18.0 (pasta ..\SorterMonitorApp): rejeito manual pela janela "Entrar no JMS".
+  Enquanto uma parte não é lida, o total fica sem número. Depois de atualizar, os últimos 7 dias são relidos.
+- Sorter: rejeito total (sorter + manual), hora a hora, no mapa, na visão geral, na aba Rejeitos e no
+  comunicado do Feishu, com o rejeito manual como mais um tipo.
+
+2.112.4 (29/11/2026) - CGE Sorter Data: com horas escolhidas, a tabela mostra só os turnos do recorte.
+
+2.112.3 (29/11/2026) - Sorter: o cartão ao lado do Rejeito manual mostra todos os rejeitos do dia, com o Chute block ao lado.
+
+2.112.2 (29/11/2026) - Correções
+- Expedido, não chegou: o JMS não aceita mais de 31 dias na lista de viagens secundárias; a consulta agora vai
+  em partes de 30. A mensagem de erro do JMS passa a aparecer escrita na tela.
+- Sorter: os cartões Chute block e Rejeito manual e o quadro do rejeito manual valem sempre o dia todo.
+
+2.112.1 (29/11/2026) - CGE Sorter Data: seleção de horas fechadas
+- O painel e a planilha podem mostrar só as horas escolhidas (horas, atalhos T1, T2, T3 e última fechada).
+  Uma hora conta como fechada 5 minutos depois de terminar.
+
+2.112.0 (29/11/2026) - Rejeito manual, Expedido não chegou automático e CGE Sorter Data
+- Módulo novo CGE Sorter Data: lê o sorter sozinho (produção por hora, rejeitos pacote a pacote, pico por
+  indução), mostra os indicadores e gera a planilha com as abas de trabalho, fórmulas e um painel.
+- Expedido, não chegou: automático. Pacote carregado para o MG CGE e sem bipe de descarga, em viagem concluída
+  no JMS, com dia a dia, mês contra mês, base de origem, lista de pacotes, base ENC e Excel.
+- Sorter: rejeito manual das balanças 23, 24 e 25 do JMS, no mapa e na visão geral, ao lado do Chute block.
+- Análises Wesley: o dia analisado é o anterior, de 00:00 às 23:59; comparação do rastreamento JMS com a Techis.
+2.111.0 (29/11/2026) - Wesley minimalista, leitura obrigatória do sorter e ponte para acesso de fora
+- Análises Wesley em estilo minimalista, na tela e nos PNGs, com os mesmos dados.
+- Processamento e rejeito vêm só do servidor do sorter. Sem a leitura ficam sem número, a tela avisa,
+  aparece o botão "Ler o sorter agora" e a exportação fica bloqueada. O JMS é só conferência.
+- Pasta ponte-sorter: instaladores (empresa e casa) para alcançar o sorter de outra rede pelo Tailscale.
+  A extensão não muda de endereço. Ler ponte-sorter\LEIA-PRIMEIRO.txt antes (precisa de autorização da TI).
+
+2.110.0 (29/11/2026) - Análises Wesley por indicador, falta de bipe visual e correção de saídas
+- Um cartão largo por indicador, com T1, T2, T3 e Total lado a lado.
+- Números de apoio em blocos coloridos e barras de composição, na tela e nos PNGs.
+- Recebimento mostra só o volume de pacotes. O selo do topo conta os veículos que chegaram e saíram no dia.
+- Aderência e Saída de veículos: chegada ou deslacre numa parada mais adiante prova a saída. No Wesley, quem
+  saiu sem horário no JMS fica fora da conta. Os dias guardados são relidos sozinhos.
+- Falta de bipe (recebimento e expedição): aba "Painel visual" e botão "Planilha visual".
+
+2.109.0 (29/11/2026) - SemMov: turno a turno e ensacado detalhado
+- "Parado no CGE, turno a turno": recebido, ensacado e tratativa interna pelo turno do último bipe (T1 06-14, T2 14-22, T3 22-06).
+- Cada fluxo interno ganhou cartões por turno, gráficos por tempo parado, por hora e por data, e tabela turno x faixa.
+- Ensacado e não expedido: destino (próxima parada) x turno e x tempo parado, com os maiores atrasos em destaque.
+- A planilha ganhou as abas "Turno a turno no CGE", "Tempo parado x turno", "Ensacado por destino" e a coluna Turno.
+
+2.108.0 (29/11/2026) - Análises Wesley: coluna Total, sorter direto e volume pela tela de bipagens
+- Quatro cartões por linha: T1, T2, T3 e Total (médias do Total são recalculadas, não média das médias).
+- Sorter lido direto do servidor (só leitura, na rede da base); o JMS aparece ao lado para conferência.
+- Recebimento e Expedição pela tela "Consulta das bipagens (tempo real)": pacotes, sacas e bipagens. O total
+  do dia é conferido em 3 blocos de 8 horas. A leitura nova leva cerca de 10 a 15 minutos por dia.
+- Cada veículo tem uma situação no turno (começou/terminou aqui, veio de antes, segue depois, sobra, avulso),
+  com a identificação no cartão e a soma fechando com o total. Marca de conferência em cada indicador.
+- Rota com várias paradas: a carga do CGE desconta o que ficou nas paradas anteriores e o que segue adiante.
+- PNG com as 4 colunas; no Rejeito, os 15 maiores de cada quadro e o restante somado.
+
+2.107.0 (28/11/2026) - Análises Wesley: causa do rejeito e correção do "em andamento"
+- Rejeito do sorter agora mostra a causa por turno (tela Estatísticas anormais do JMS, conferida nas 24 horas),
+  as saídas onde os pacotes deram voltas e não desceram (com rota, base e pior hora) e os códigos de três
+  segmentos não configurados. Entra no cartão, no detalhe e no PNG.
+- Correção: descarga/carga já encerrada voltava como "em andamento" quando uma sobra era bipada no dia seguinte.
+  Agora vale o horário em que se atingiu 95% dos pacotes.
+- Conferido em 27/11 com o resumo de bipagem do JMS: descarga 854.310 x 854.252 (0,007%, 66 viagens principais);
+  carregamento 113.444 x 113.444 (7 viagens com resumo). Secundárias não têm esse resumo.
+2.106.0 (28/11/2026) - Análises Wesley: exportar em PNG
+- Um botão só, "Exportar PNGs", baixa um ZIP com 12 imagens: resumo geral + uma por indicador, com os 3 turnos,
+  gráfico de 7 dias, as listas completas do turno, os avisos do dia e a regra de cálculo.
+- Sacas manuais e ráfia saem agrupadas por destino (o saca a saca fica na tela).
+- Se a extensão não for recarregada após atualizar, a tela agora explica e mostra o botão "Recarregar a extensão"
+  (antes ficava só em "aguardando o motor começar").
+2.105.0 (28/11/2026) - Novo módulo "Análises Wesley": a operação de ontem, por turno
+- Turnos dentro do mesmo dia (horários fixos): T1 06-14 · T2 14-22 · T3 00-06 e 22-24.
+- Um cartão por turno com 11 indicadores e gráfico dos últimos 7 dias; clicar abre a lista por veículo, hora ou saca.
+- Tempo de descarga e de carga: do 1º bipe até o bipe em que 95% dos pacotes do veículo foram lidos.
+- Processamento do sorter vem do JMS (relatório da esteira). Saca manual = saca do relatório de ensacamento
+  que não aparece em nenhum resultado da esteira.
+- Os dias lidos ficam guardados na extensão e não são apagados. O motor começa depois que o módulo é aberto uma vez;
+  precisa do Chrome aberto e da sessão do JMS. A primeira carga dos 7 dias é demorada (vários minutos por dia).
+- Somente leitura no JMS. Arquivos: wesley.html/.js/.css, wesleycore.js (contas), wesleycoleta.js (leitura), wesley-bg.js (motor).
+2.104.0 - SemMov: nomes explícitos. Quadro de cima = "Parado fora, tratativa externa"; cartão 4 do fluxo = "Tratativa interna (CGE)".
+
+2.103.0 - SemMov: "Tratativa de problemático" (fluxo 4) é só o que está no CGE. O registrado em outra unidade é "Parado fora (externo)": fica no quadro de cima e não vira cartão na visão por fluxo.
+
+2.102.0 - SemMov "Onde está parado": a tratativa de problemático virou dois fluxos separados, interna (registrada no CGE) e externa (registrada fora), na tela e nas planilhas. Cada pedido conta em um só.
+
+2.101.0 - Recebimento: "Em trânsito" e "Pendentes" viraram um cartão só, na largura dos dois; clicar em cada metade abre o seu detalhe.
+
+2.100.0 (27/11/2026) - Sacas E batidos nas telas de volume
+- Os totais de pacotes já incluíam os batidos (volumes soltos/grandes); faltava mostrar. Agora aparece a quebra:
+  Saída (cartão, lista, detalhe, por linha, torre, CSV e planilhas), Carregamento ao vivo (veículo, resumo e rotas),
+  Piso (cartões, tabelas e próximas saídas: o que já está carregado e o que há no piso das rotas) e cartões do Recebimento.
+- Nas planilhas da Saída e do Piso as colunas novas entram no fim. A planilha do Recebimento não mudou de formato.
+- Balança/DWS (27/11, amostra de 120 batidos carregados): 110 aparecem no que o piso lê; 5 só têm descarga da balança
+  sem viagem ligada e 5 não têm bipe de entrada. Esses não aparecem no piso das primeiras 24h (pendência conhecida).
+- Também: a tela "Saídas de hoje" ganhou a quebra e deixou de ter rolagem lateral em 1366 px. Conferido com dados de
+  demonstração; falta conferir com a extensão recarregada.
+
+2.99.0 (27/11/2026) - Recebimento: planilha com os mesmos números do painel
+- A coluna DESCARREGADO somava só viagem concluída e ficava parada enquanto o painel andava. Agora é bipe a bipe, igual ao
+  cartão: viagens concluídas (sem o que ficou sem bipe) + o já bipado nos veículos que estão descarregando.
+- Vale para a Planilha1, o Resumo, Origens, Transportadoras e o hora a hora (também o da tela Turnos). Formato igual.
+- A planilha é a foto do momento em que é baixada: para números novos, baixe de novo.
+- Conferido na demonstração: T1, T2, T3 e total iguais aos do painel.
+
+2.98.0 (27/11/2026) - Sacas ao vivo: atualização automática a cada 10 s, sem botão manual
+- Relatório e mudanças do inventário conferidos a cada 10 s (o relatório inteiro só é relido quando o total muda, ou a
+  cada 3 min). Inventário completo a cada 10 min. Saiu o botão "Atualizar agora"; "Pausar" continua.
+- Com o módulo fechado, as montagens são guardadas a cada 30 s: é o menor intervalo que o Chrome permite.
+
+2.97.0 (27/11/2026) - Sacas ao vivo: ATUALIZAÇÃO AUTOMÁTICA, também com o módulo fechado
+- O motor em segundo plano passa a guardar as montagens de saca (inventário) a cada 1 minuto, com o módulo fechado,
+  enquanto o Chrome estiver aberto e houver sessão do JMS. O relatório de sacas ele já lia a cada 2 minutos.
+- A tela não para mais quando fica em segundo plano e recebe sozinha o que o motor guardou. Depois de uma falha,
+  tenta de novo em 20 s. "Pausar" continua parando a tela (o motor segue guardando).
+- Testado com simulador; falta confirmar com a extensão recarregada.
+
+2.96.0 (27/11/2026) - Sacas ao vivo: JANELA COMPLETA DO DIA
+- Motivo: o relatório de montagem do JMS estava parado: às 14:02 tinha as mesmas 1.723 sacas das 11:57, até 05:29.
+  Nenhuma janela de datas trazia mais.
+- Achado: no inventário, o bipe 建包 é a montagem da saca (mesmo RFID, horário e destino do relatório em 173/173) e
+  estava em dia (13:59), com o nome do destino. Havia 211 montagens com chip depois das 05:30.
+- A tela agora junta: relatório (chip e ráfia) até onde chegou + montagens com chip do inventário depois, ao vivo, no
+  hora a hora, nos alertas, na lista (coluna Fonte) e no CSV. O que já foi visto fica guardado no dia.
+- A % OFICIAL continua pela regra do módulo e usa só o relatório (a ráfia não aparece no inventário): a tela diz até
+  que hora ela vale. Saca com chip já enviada antes de o painel ver a montagem aparece só como contagem à parte.
+
+2.95.0 (27/11/2026) - Recebimento: cartões compactos · Sacas ao vivo: nomes confirmados · semana corrigida
+- Indicadores em 10 cartões menores, 2 fileiras de 5. "Descarregando" passou para dentro de Pendentes, em destaque.
+  Pátio mostra o NÚMERO DE VEÍCULOS em destaque. Atraso médio foi para o cartão Pontualidade; Adiantados sempre aparece.
+- Sacas ao vivo e Estoque: GVR -MG, MTC -MG, QDF -MG, TFL -MG, CUV -MG, VAG -MG, EXT -MG e F NSR-MG contam como os
+  DCs da planilha (autorizados). Outros nomes parecidos só entram depois de confirmados. Nas Sacas ao vivo eles valem SÓ para o alerta de saca
+  vermelha (aparecem como "vermelha liberada"); a utilização, a ráfia e as certas seguem a regra e a lista do módulo
+  Utilização de Sacas, que não mudou.
+- Recebimento dia a dia: o deslacre vale como chegada (antes 24/11 aparecia com 117 mil em vez de 177 mil) e a linha é
+  comparada sem pontuação (CGE-0500-1 = CGE0500(1)), o que dá estimativa para quase todas as viagens sem carga.
+
+2.94.0 (27/11/2026) - Previsão de descarga: RECEBIMENTO DIA A DIA (último quadro da aba Operação)
+- 7 dias para trás (recebido pelos bipes de descarga, no dia da chegada, com o traço do planejado), hoje (recebido +
+  a receber, mesmos números dos cartões) e 7 para frente (carregado no JMS + estimado pelo histórico da linha).
+- Veículos por dia: no prazo, atrasados e adiantados. Dia previsto: previsão do JMS para quem já saiu; senão plano +
+  atraso/adiantamento típico da linha. Cartões de resumo e tabela com os números.
+- O JMS só tem viagens poucos dias à frente (em 27/11: até 30/11). Depois disso aparece só a referência do mesmo
+  dia da semana anterior, hachurada e marcada como referência. Relê a cada 10 min. Somente leitura.
+
+2.93.0 (27/11/2026) - SemMov "Onde está parado": planilha com a cara da tela
+- A exportação ganhou a primeira aba "Painel": mesma ordem, cores e textos da tela, cartões de onde está parado e por
+  fluxo, status x tempo, gráficos por data (geral e no CGE), seções 1 a 4 com tabelas, gráfico por hora e prioridades.
+  Preparada para imprimir na largura de uma página (paisagem). Os gráficos entram como imagem.
+- As abas de dados e as listas de pedidos continuam iguais.
+
+2.92.0 (27/11/2026) - MÓDULO NOVO: Sacas ao vivo (somente leitura)
+- Formação das sacas de HOJE cruzada, pelo RFID, com a tabela de sacas vermelhas e com a planilha de autorizados.
+- Utilização parcial do dia contra a meta de 95%; alertas de RÁFIA em base autorizada e de VERMELHA para base não
+  autorizada (com aviso na tela quando surge um novo); estoque de vermelhas agora; hora a hora; destinos com alerta;
+  lista saca por saca com busca, filtros e CSV.
+- Relatório de sacas a cada 30 s; tabela de vermelhas: mudanças a cada 15 s e completa a cada 10 min.
+- LIMITE: o relatório de montagem do JMS pode atrasar horas (medido: às 11:57 ia até 05:29). A tela mostra até que
+  hora ele chegou. Só atualiza com o módulo aberto e visível.
+- Testado com dados simulados; falta testar na extensão recarregada.
+
+2.91.1 (27/11/2026) - Visão Mikael menor e simétrica
+- Quadros com a mesma largura, centralizados (até 920 px, com letras e espaços menores); metade tabela e metade gráficos, alturas alinhadas;
+  gráfico hora a hora mais baixo; tabelas mais compactas. Informações e cores iguais.
+
+2.91.0 (27/11/2026) - Estoque: pelo ÚLTIMO envio e pela planilha, com o nome exato
+- Autorizada = somente o nome exatamente como está na planilha "SCs e Dcs Autorizados". Saiu a situação "nome a
+  confirmar": GVR -MG, EXT -MG, MTC -MG etc. contam como NÃO autorizada (o quadro só avisa que a planilha traz um
+  nome parecido).
+- Cada saca vermelha conta uma vez, pelo último envio dela: os quadros por destino e por dia deixam de somar os
+  envios anteriores, e os números fecham com os cartões.
+- A Utilização de Sacas não mudou.
+
+2.90.0 (27/11/2026) - Saída: CADA PACOTE DO VEÍCULO, ao vivo, e o painel inteiro com os mesmos bipes
+- Clique no veículo: lista de todos os pacotes carregados (hora do bipe, pacote, saca ou solto, base final, rota),
+  filtro por base, busca, páginas de 100, pacotes novos destacados e download em CSV.
+- Veículos que saíram hoje continuam na lista para consulta. Leitura a cada 10 s.
+- Os cartões e a tabela do painel de Saída passam a receber os mesmos bipes, lacre, saída e chegada lidos ao vivo.
+  Viagem NOVA e os demais dados do painel continuam vindo da coleta completa (botão Auto).
+- Recebimento já lê bipes e situação a cada 10 s (2.85/2.86). O JMS leva alguns segundos para mostrar cada bipe, e a
+  leitura para quando o painel não está visível. Testado com dados simulados; falta testar na extensão recarregada.
+
+2.89.0 (27/11/2026) - Estoque de SACAS VERMELHAS: tabela completa, em tempo real
+- Regra da operação: todo RFID da tela "Detalhes do inventário" é saca vermelha.
+- CORREÇÃO: o módulo lia só 4 estados e um tipo de armazém (~33 mil). A tela tem 43.077 registros: 43.073 sacas e 4
+  caixas. Faltavam Aguardando entrada, Em circulação e Tempo excedido. Agora lê a tabela completa (4,7 s medidos).
+- Ao vivo: a cada 15 s busca só o digitalizado desde a última digitalização (0,1 a 0,2 s no JMS); completa a cada
+  10 min; ensacamentos de hoje a cada 2 min (o relatório do JMS pode atrasar horas).
+- Cruzamento com a planilha de autorizados pelo RFID: não autorizada, nome a confirmar (ex.: GVR -MG x DC GVR 001),
+  autorizada e sem ensacamento; envios por destino e por dia; lista e planilha.
+- Conferido em 26/11 no JMS: das sacas com chip ensacadas, 588 RFIDs estavam na tabela do CGE (119 para autorizada,
+  469 para nomes fora da lista, parte deles nomes a confirmar). Telas testadas com dados simulados.
+
+2.88.0 (27/11/2026) - Estoque: cruzamento por RFID com a formação das sacas
+- O RFID é a chave: cada saca do inventário é ligada ao último ensacamento do mesmo RFID nos últimos 7 dias
+  fechados (data, destino e se é base autorizada pela planilha). Quadro com três números clicáveis, colunas novas na
+  lista "Saca por saca", busca pelo destino ensacado e as colunas nas planilhas.
+- Não classifica por cor: o JMS não informa, e na base de 01 a 26/11 os RFIDs que mudaram de destino cruzaram entre
+  autorizada e outras mais do que um sorteio faria.
+- Testado com dados simulados; falta testar na extensão recarregada.
+
+2.87.0 (27/11/2026) - Saída: CARREGAMENTO AO VIVO, veículo por veículo (somente leitura)
+- No topo do painel de Saída: por veículo, pacotes carregados, ritmo, últimos 30 min, último bipe, início, saída
+  planejada, situação (carregando, parada, lacrada, sem bipe, saiu) e término. O JMS não informa quanto cada veículo
+  vai levar: o % é sobre a carga da última viagem da MESMA linha já encerrada (a tela diz isso).
+- "O que entrou para cada rota hoje": pacotes descarregados hoje no CGE pela rota do destino final, quantos já
+  embarcaram e quantos faltam (abre as bases com mais pacotes faltando). A produção do sorter NÃO entra.
+- Testado no JMS real: bipe de carga visível 9 s depois; 1ª leitura 76 s, ciclo seguinte 1,9 s. Rota identificada em
+  99,9% dos 33.071 pacotes descarregados no dia. Falta testar dentro da extensão recarregada.
+2.86.0 (27/11/2026) - Recebimento: 1 HORA SEM BIPAR = DESCARGA CONCLUÍDA
+- Regra do usuário: a situação sai dos bipes (a "Concluída" do JMS não é usada). Concluída = término registrado
+  pela operação, 99% bipado, 1 hora sem bipar (qualquer percentual; o que faltou fica como diferença) ou veículo
+  que já chegou à parada seguinte. Saíram os cortes de 90% parado 30 min e 50% parado 90 min.
+- Sem nenhum bipe continua no pátio, por mais que espere. Bipes avulsos sem deslacre (menos de 1%) não contam.
+- A linha parada no ao vivo mostra em quanto tempo conclui; as contas são refeitas a cada minuto.
+
+2.85.1 (27/11/2026) - Sacas: o topo mostra a hora da última saca que o relatório do JMS já trouxe
+- Medido em 27/11 às 11:57: o relatório de ensacamento de hoje ia só até 05:29 (1.723 sacas), embora nos dias
+  anteriores haja ensacamento entre 06h e 12h. Ler há pouco não é o mesmo que estar em dia: com mais de 60 min,
+  o indicador fica amarelo e avisa.
+2.85.0 (27/11/2026) - Previsão de descarga (recebimento): sincronismo e pátio
+- ERRO CORRIGIDO: JBGX26112700002 aparecia "no pátio" no CGE. A rota é SP RBP > MG CGE > MG CHV: o veículo passou
+  (check-in no CGE), não teve bipe aqui e já estava descarregando no CHV. Agora, quem chegou à parada seguinte sem
+  descarga na base sai do pátio e do volume previsto e aparece num aviso. Se descarregou parte aqui, fica encerrado.
+  Nas consultas de 27/11 (viagens de 25 a 27/11 com CGE no nome) esse era o único caso.
+- Cartão "Descarregado" agora é BIPE A BIPE (encerradas + já bipado nas que descarregam); "Pendentes" = volume - isso.
+- Ao vivo: todos os veículos na base em todo ciclo (10 s) e também chegada, deslacre, término e parada seguinte,
+  inclusive de quem está em trânsito (o check-in aparece sozinho). Antes só os bipes eram atualizados.
+- O JMS leva de 10 a 20 s para mostrar um bipe: esse atraso é do sistema e continua existindo.
+- Planilhas e mensagens do Feishu não mudaram. Testado com dados simulados; falta testar na extensão recarregada.
+
+2.84.0 (27/11/2026) - Utilização de Sacas reformulada: SÓ DUAS ABAS
+- "Mês": mês corrente calculado sozinho. Consolidado, depois o dia a dia em gráficos (%, ráfias, volume) e a visão
+  por turno no mês (T1, T2, T3). Excel do mês e planilha do processo de um dia na barra do topo. Sem filtros.
+- "Visão Mikael": dia alvo = sempre o dia anterior. Geral dia a dia (cartões, linha, quadro, top 10 das ráfias,
+  ráfia por hora), o dia hora a hora com a faixa dos turnos e as bases ofensoras do dia e por turno (T1/T2/T3).
+- Saíram as outras abas, filtros de período/turno, Modo TV, som, pausa e a exportação antiga.
+- Regra e lista continuam as da planilha SCs e Dcs Autorizados (por ela, EXT -MG não entra nos quadros).
+- Quadros conferidos com a SACAS.xlsx: os % diários de 01 a 20/11 são os do modelo; o total dá 97,82% (modelo 97,68%).
+  Falta testar dentro da extensão recarregada.
+2.83.0 (27/11/2026) - Sacas, aba "Mês corrente": o dia a dia em gráficos
+- Três gráficos de colunas, a partir do zero: % por dia (verde/vermelho com a linha da meta de 95%), ráfias por
+  dia e volume por dia. Passar o mouse mostra os números e o acumulado; clicar abre o dia. A tabela ficou recolhida.
+
+2.82.1 (27/11/2026) - Sacas, aba "Mês corrente": correção do 100% falso
+- A aba só somava os dias do período do topo que já estavam carregados; com poucos dias lidos mostrava o
+  percentual deles como se fosse o do mês (podia dar 100% em verde).
+- Agora o mês inteiro é sempre carregado. Enquanto faltar dia: sem verde, marcado como PARCIAL, com quantos e
+  quais dias faltam e o motivo da falha; lendo, o número fica oculto.
+- Referência pela planilha SACAS.xlsx (01 a 26/11, lista atual): 6.957 chip / 135 ráfia = 98,10%.
+
+2.82.0 (27/11/2026) - Utilização de Sacas: lista da planilha "SCs e Dcs Autorizados"
+- Passa a valer a lista da aba FATO_SCs: 91 unidades (DC NSR 001-MG vem repetida), com a grafia exata.
+- Em relação à 2.81.0: entra SP BRE (no lugar de SC BRE). Com os arquivos: 26/11 = 218 chip / 1 ráfia = 99,54%
+  (antes 100%); 10/11 = 211 / 9 = 95,91% (antes 96,26%).
+- Vários nomes da planilha não são os que o JMS escreve (ex.: DC GVR 001 x GVR -MG, DC MTC-MG x MTC -MG,
+  DC EXT-MG x EXT -MG). Pela regra de grafia exata, essas sacas não contam.
+- Sorter·Polar e Estoque continuam com a lista do comunicado.
+
+2.81.0 (27/11/2026) - Sacas: lista corrigida (26/11 = 100%) · Estoque de sacas com visual novo
+- CORREÇÃO: a Utilização de Sacas passa a usar a lista do documento do processo, sem corrigir grafias. 26/11 =
+  198 chip / 0 ráfia = 100%; 10/11 = 206 / 8 = 96,26%. A 2.80.0 usava a lista do comunicado e dava 97,76% no dia 26.
+- Na lista do processo estão "SC BRE" e "DC EXT-MG", mas o JMS escreve "SP BRE" e "EXT -MG": essas sacas ficam fora.
+  A aba Cálculo oficial mostra quantas ficaram fora (e quantas em ráfia). A lista pode ser editada no fim da página.
+- Sorter·Polar (cor vermelha, 58 saídas) e Estoque continuam usando a lista do comunicado.
+- Estoque: quadro principal com disponíveis x paradas e cobertura, faixa do que está fora do estoque, idade das
+  leituras em colunas, destinos em três blocos e lista inteira em páginas de 50, sem rolagem interna.
+- Testado com os arquivos de 10/11 e 26/11 e, nas telas, com dados simulados. Falta testar na extensão recarregada.
+2.80.0 (27/11/2026) - Utilização de Sacas: NOVA REGRA (documento do processo + planilha de exemplo)
+- Todas as sacas do dia, de entrada e de saída. Chip No. vazio = ráfia. Destino escrito EXATAMENTE como na lista
+  (sem aparar espaços, sem ignorar maiúsculas, sem apelidos). % = chip / total das autorizadas. Meta 95%.
+- Lista = a do comunicado, com PI THE (grafia do sistema). A lista da planilha de exemplo não é o padrão.
+  Uma lista própria salva antes deixa de valer (a regra mudou); salve de novo se precisar.
+- Aba nova "Cálculo oficial" (abre primeiro): % do dia, unidades com ráfia, 3 maiores, resumo por unidade e
+  "Baixar planilha do processo" (sheet0 com as colunas P e Q em fórmula, Planilha2 com CONT.SES, meta e status,
+  Planilha1 com a lista). A planilha lê o dia de novo no JMS.
+- Aba nova "Mês corrente": acumulado, dias dentro da meta, gráfico e tabela dia a dia, ráfia e resumo por unidade,
+  e "Baixar mês dia a dia".
+- Conferido com os arquivos: com a lista do documento dá 206/8 (96,26%) em 10/11 e 198/0 (100%) em 26/11; com a
+  lista do comunicado, 211/9 (95,91%) e 262/6 (97,76%). Planilhas recalculadas no Excel sem erro de fórmula.
+  Telas testadas com dados simulados; falta testar dentro da extensão recarregada.
+2.79.0 (27/11/2026) - Previsão de descarga: DESCARGA AO VIVO, veículo por veículo (somente leitura)
+- Quadro abaixo dos cartões: descarregado x carga, %, faltam, pacotes por minuto (últimos 10 min), barras dos
+  últimos 30 min, previsão de término, último bipe, início; "Parada há X min" a partir de 5 min sem bipe.
+  Também lista quem está no pátio sem bipe e quem concluiu nos últimos 30 minutos. Clique abre o veículo.
+- A cada 20 s (15 s a 1 min, com Pausar e Ler agora): consulta o total de cada veículo e só relê a lista quando
+  muda. Os cartões do topo e a tabela usam os mesmos números. Só funciona com o painel aberto e visível, no dia de hoje.
+- Medido no JMS real (fora da extensão): bipe aparece em 10 a 20 s; em 24 s releu só os 2 veículos que mudaram.
+  O resumo do JMS estava atrasado (1.164 quando a lista tinha 2.764) e não é usado no ao vivo.
+- A previsão de término supõe o ritmo dos últimos 10 minutos. Tela testada no modo demonstração do painel.
+  Falta testar dentro da extensão recarregada.
+2.78.2 (27/11/2026) - SemMov "Onde está parado": gráfico por data só do que está no CGE
+- Abaixo do gráfico geral: recebidos, ensacados e problemáticos registrados no próprio CGE, com as mesmas datas e
+  escala própria. Clicar numa coluna abre os pedidos daquele dia parados no CGE.
+- A planilha ganhou as abas "Por data (geral)" e "Por data (no CGE)".
+- Testado no teste local com dados inventados.
+2.78.1 (27/11/2026) - SemMov "Onde está parado": andamento da leitura e tabelas completas
+- Barra com porcentagem, página atual, pedidos lidos, tempo decorrido e quanto falta; também ao gerar a planilha
+  (aba por aba). Em falha ou cancelamento a barra fica vermelha e a análise anterior continua na tela.
+- Tabelas inteiras, sem rolagem: todas as origens (com total), todos os motivos e todas as bases (com total).
+  A lista de pedidos que abre ao clicar num número continua com rolagem, porque pode ter dezenas de milhares.
+- Corrigido: "Cancelar" não parava a leitura em andamento.
+- Testado no teste local com dados inventados (51.000 pedidos). Não rodado de novo no JMS real.
+2.78.0 (27/11/2026) - SemMov: aba nova "Onde está parado (por fluxo)" (somente leitura)
+- Abre sozinha, lê o Monitoramento (6 páginas por vez) e relê a cada 30 min com a aba aberta.
+- Onde está parado (dentro do CGE, a caminho, fora em tratativa); 4 fluxos; status x tempo parado; data do último
+  bipe; origens do que está a caminho; como foi recebido (balança do sorter, equipamento, coletor) e hora do bipe;
+  ensacado e não expedido; problemáticos (onde foi registrado, motivo, bases); prioridades sugeridas.
+- Todo número abre a lista de pedidos (buscar, copiar, Excel) com link da viagem para a busca do ENC.
+- Exportar análise: Excel com resumo, tabelas, textos e os pedidos de cada fluxo. Nenhum nome de pessoa é guardado.
+- A tela antiga (planilhas, cruzamento e Feishu) virou a segunda aba.
+- Testado no JMS real (fora da extensão): 50.958 pedidos em 36 s; 14.069 parados dentro do CGE, 34.273 a caminho,
+  2.616 em tratativa fora. Falta testar dentro da extensão recarregada.
+2.77.0 (27/11/2026) - Módulo novo: Estoque de sacas com chip (somente leitura)
+- Lê o "Inventário do armazém SC" do JMS e o detalhe saca por saca; atualiza a cada 15 min com o módulo aberto.
+- Mostra: estoque, lidas nos últimos 7 dias x paradas, cobertura em dias pelo consumo real, transferência, chegando,
+  perdidas, tempo sem leitura, consumo dos 7 dias e destino registrado. Lista e Excel para conferência física.
+- ATENÇÃO: o JMS NÃO informa a cor. O painel é de todas as sacas com chip. Nos 7 dias lidos, só 27% das sacas com
+  chip montadas foram para destinos do comunicado de saca vermelha, e a série do chip é igual nos dois grupos.
+- Testado no JMS real (fora da extensão): 30.868 em estoque, 22.832 sem leitura há mais de 7 dias (74%),
+  2.026 em transferência, 332 perdidas; Excel com 5 abas. Leitura completa em menos de 1 minuto.
+  Falta testar dentro da extensão recarregada.
+2.76.0 (26/11/2026) - ENC: busca por ID da viagem + revisão visual de todas as telas
+BUSCA (Gerador ENC, aba "Buscar por ID da viagem"; somente leitura no JMS)
+- Cole o ID: para viagem com destino ao MG CGE, mostra o que foi carregado na origem e não foi descarregado aqui,
+  com saca, base de entrega, cidade e hora do bipe. Baixa a base ENC, o Excel detalhado ou copia os pedidos.
+- "Listar concluídas com falta": viagens concluídas para o CGE com carga sem descarga, sem precisar do ID.
+- Avisa quando: a viagem não está concluída; o CGE bipou menos da metade da carga; chegou há menos de 6 horas.
+- Testado no JMS real (fora da extensão): 23 de 24 viagens concluídas de 25 e 26/11 tinham falta; a viagem
+  DKGX26112500237 trouxe 2.004 pedidos (o resumo do JMS mostra 2.010; a diferença não está explicada).
+REVISÃO VISUAL (conferida no teste local, 1366 e 760 de largura, telas no estado inicial)
+- Registro inteligente e Expedido, não chegou abriam página de erro 404 (os sites externos saíram do ar).
+  Registro abre a versão da extensão; Expedido, não chegou leva à busca do ENC, ao SemMov e ao histórico.
+- Nome do módulo de volta nas telas que estavam sem cabeçalho. Falha operacional ganhou o menu lateral.
+- SemMov sem rolagem lateral; abas de Saída e Previsão sem barra de rolagem; aviso de tela vazia em Avarias
+  alinhado; Token sem "há NaN min"; Indicadores teste Mikael avisa enquanto carrega; logo J&T no Início.
+- Não foi possível ver no teste local os painéis de Saída, Previsão e Sorter com dados (dependem da extensão e da rede).
+2.75.0 (26/11/2026) - Menu inicial novo e Polar com o mapa inteiro numa tela
+- Início: três colunas coloridas que ocupam a tela, busca (Enter abre), favoritos (estrela) e usados há pouco.
+  O menu lateral não mudou.
+- Polar: tela 15% menor e aba "Mapa do sorter" (a primeira) com o sorter inteiro sem rolagem; o mapa se ajusta à
+  janela. "Ler nomes" e "Ampliar" continuam. Os avisos ficam no botão "avisos", na barra das abas.
+- Conferido no teste local em 1366x657, 1440x820 e 1920x950 (Polar) e 1366, 1440 e 760 (Início).
+2.74.2 (26/11/2026) - Botão do menu centralizado (todas as telas)
+- No menu recolhido, o botão de três linhas e os ícones ficam no centro da barra. A barra de rolagem fica escondida
+  enquanto o menu está recolhido (a roda do mouse continua rolando). Medido no teste local.
+2.74.1 (26/11/2026) - Sorter · Polar: mapa no formato real do sorter, agora legível
+- Trecho A em cima, Trecho B embaixo e as duas pontas; par por fora, ímpar por dentro; nome do destino em cada saída.
+- Três tamanhos: "Sorter inteiro", "Ler nomes" (padrão, arraste para o lado) e "Ampliar". Botões Esquerda, Meio e
+  Direita; a busca leva o mapa até a saída achada. Em "Sorter inteiro", em tela estreita aparecem só os números.
+- A visão em blocos continua no botão "Em blocos". A escolha da visão e do tamanho fica salva.
+- Testado no teste local com dados inventados.
+2.74.0 (26/11/2026) - Sorter · Polar AUTOMÁTICO, cor pela lista obrigatória e mapa legível
+- Abre e calcula sozinho. Relê o que chega hoje a cada 15 minutos (quando a divisão usa o que chega) e refaz o
+  período quando vira o dia. Só funciona com o módulo aberto. "Cancelar" pausa; "Atualizar agora" retoma.
+  Falha do JMS mantém a programação anterior na tela e há nova tentativa em 5 minutos.
+- Saca vermelha = destino do comunicado "Envio de sacas vermelhas com chip" (a mesma lista do módulo de Sacas).
+  Nos 92 destinos mudaram dois nomes: DC ITJ 001 e DC S-VLANA-SP (as grafias antigas continuam valendo).
+  No mapa do código dá as mesmas 58 saídas vermelhas das etiquetas. Há painel com as obrigatórias sem saída.
+- Mapa do sorter novo: blocos grandes com número, destino e volume; par em cima (fora), ímpar embaixo (dentro);
+  clique para ver detalhes; filtros "Só o que muda", "Só vermelhas", "Só verdes" e busca. Letras maiores.
+- Testado com dados inventados no teste local: abertura, releitura, troca de data, cancelamento, falha, cliques,
+  filtros, Excel e larguras 1440, 1100 e 760. A versão automática ainda não foi rodada no JMS real nem na extensão.
+2.73.1 (26/11/2026) - Menu corrigido nas telas estreitas (até 1100 de largura)
+- Os ícones ficavam quase invisíveis sobre o fundo branco. Agora a barra de cima é escura, quebra em quantas linhas
+  precisar e mostra o nome só da tela aberta; o nome das outras aparece ao passar o mouse. Telas largas não mudaram.
+- Conferidas 23 páginas em 1100, 760 e 1440: nenhum ícone fora da barra. Na Recebimento (FBR) a barra é mais alta
+  por causa do campo "Colar token".
+2.73.0 (26/11/2026) - Módulo novo: Sorter · Polar (somente leitura)
+- Lê o volume por saída do Sistema Polar (hora a hora) e, se quiser, o destino dos pacotes que chegam hoje.
+- Propõe a programação do sorter: "Ajuste mínimo" (poucas trocas, sem mexer na cor das sacas) ou "Ideal"
+  (redistribui e junta as sacas vermelhas num bloco só). Pares = lado de fora; ímpares = lado de dentro. Saídas 208 e 888 não mudam.
+- Telas: Programação (antes x depois, desenho do sorter, lista de trocas), Saída por saída, Demanda e Relatórios Polar.
+- Excel da programação (6 abas) e 5 relatórios do Polar: saída, estação de alimentação, equipamento, centro e eficiência.
+- Nada é gravado no JMS nem no sorter. A programação é aplicada por quem opera.
+- ATENÇÃO: o mapa atual vem da foto do plano que o módulo Sorter guarda (abrir uma vez na rede da operação).
+  Sem ela, usa o mapa de etiquetas do código (versão 57), que não conhece 13 saídas.
+- Testado com o JMS real (fora da extensão): demanda de 23 a 25/11 e de 19 a 25/11, recebimento de 26/11
+  (20 viagens; 1 não respondeu e virou aviso) e os 5 relatórios. Consulta sem resposta agora desiste após 45 s.
+  Falta testar dentro da extensão recarregada, e com a foto do plano real do sorter.
+2.72.0 (26/11/2026) - Utilização de Sacas mais COMPACTA
+- Letras, números, anéis, cartões, gráficos e tabelas menores: num notebook cabem o placar do dia, os três turnos e o hora a hora.
+- O detalhe da hora fecha ao trocar de aba. Aviso na tela quando o relatório do JMS está atrasado mais de 1 hora.
+- Testado (base da planilha, hoje simulado): filtros, buscas, detalhe por hora, Esc, paginação, Modo TV, pausa, aviso de ráfia,
+  Excel (6 abas) e todas as abas sem vazamento em 1366, 1100 e 760 de largura.
+- Motor em segundo plano testado no JMS real (fora da extensão): 1.552 sacas de hoje, 350 ecológicas, menos de 1 s por leitura.
+  ATENÇÃO: o relatório do JMS não é em tempo real; nesse teste a saca mais recente era das 05:29.
+2.71.0 (26/11/2026) - Utilização de Sacas AO VIVO e com visual novo
+- Abre sozinha; o dia de hoje é relido a cada 2 minutos, também com o módulo fechado (Chrome aberto e sessão do JMS).
+- Aba Agora (turno atual, hoje, chegada das sacas, destinos), dados completos, abas Destinos e Saca por saca.
+- A conta pronta: quantas ráfias ainda cabem ou quantas sacas com chip faltam para a meta.
+- Clique para filtrar por destino, hora ou turno; detalhe por hora; avisos de ráfia nova (desligados por padrão); Modo TV.
+- Corrigido: o clique em aviso de outro módulo não abre mais o sorter.
+- Planilha SACAS.xlsx: o dia 15/11 está com 4.881 linhas repetidas.
+- Testado com a base da planilha e hoje SIMULADO: todas as abas sem vazamento em tela larga. Falta testar: cliques de detalhe,
+  filtros, Modo TV, telas estreitas e o motor em segundo plano com o JMS real.
+2.70.0 (26/11/2026) - Módulo novo UTILIZAÇÃO DE SACAS · Matriz 30 dias como aba · fim das siglas
+Utilização de Sacas (sacas.html):
+- Lê o JMS "Estatística de Criação Recorrente de Eco Bag" (Detalhes). Regras da planilha SACAS.xlsx: chip nas unidades obrigatórias,
+  meta 95%, saca pequena até 8 itens, T1 06-14, T2 14-22, T3 22-06.
+- Visão geral: % do período, sacas construídas (ecológicas x não ecológicas), dia a dia em calendário colorido, turno a turno
+  em 3 painéis, hora a hora em faixa de 24 h, ofensores. Abas Dia a dia, Turno a turno e Hora a hora (com mapa dia x hora e ráfias).
+- Excel: Resumo, Dia a dia, Hora a hora, Mapa dia x hora, Ofensores, Ráfias.
+- Unidades obrigatórias = comunicado atualizado (36 SCs + 56 DCs/bases). A lista pode ser editada na tela.
+- Diferenças para a planilha: ela usava "S-MOO 02-SP" e "S-BRFD-SP" sem o DC (o JMS grava "DC S-MOO 02-SP");
+  contava saca sem destino como obrigatória; e o quadro de 31 dias somava dias além da data final.
+- Conferido: com a base da planilha, os números batiam com os dela (só essas diferenças); no JMS ao vivo, 25/11 = 6.703 sacas,
+  1.499 ecológicas, 99,32% de chip, mesmas ráfias.
+Indicadores teste Mikael: "Matriz 30 dias" agora é uma aba própria ao lado da de 7 dias.
+Siglas: "p.p." virou "pontos percentuais" e "ppm" virou "por milhão" nas telas e planilhas.
+2.69.0 (26/11/2026) - SemMov: cruzamento em massa e CONCLUSÃO pacote a pacote, explicada no painel e na planilha
+- Usa o método da Consulta em massa: 6 lotes de 100 ao mesmo tempo, confere o total de cada lote e reduz sozinho se o JMS reclamar.
+- Para cada pacote responde: alguém disse que mandou para nós? nós lemos de verdade? quem registrou "expedida, mas não chegou"? o que veio depois?
+  e cruza sacas e a lista de descarga dos caminhões (até 40 viagens) do que nunca lemos.
+- Grupos "de quem é a bola": está com a gente / nossa marca é contrariada pelos bipes / nossa marca se sustenta /
+  falta marcar ou localizar / a caminho / expedimos e falta o destino ler / já não está conosco.
+- CORREÇÃO: o bipe de pacote problemático do CGE não conta mais como "recebemos".
+- O "expedida, mas não chegou" do Monitoramento é aviso automático do JMS, não bipe: agora aparece separado.
+- Planilha: abas novas na frente (Conclusão, Como ler, Está com a gente, Nós marcamos não chegou, Falta marcar ou localizar,
+  Todos cruzados, Caminhões e sacas). As abas antigas continuam depois.
+- "Gerar tudo" também cruza o que está a caminho há mais de 48 h.
+- Testado: 29 casos da regra; amostra real de 3.000 pacotes em 2 min 16 s sem falha (regra anterior ao ajuste do aviso do JMS);
+  tela e planilha com dados de teste.
+2.68.0 (26/11/2026) - Sem bipe na expedição: em qual CAMINHÃO o pacote saiu (ou deveria ter saído)
+- A origem recomendada é o Indicador de Falta de Bipagem (relatório Varredura Perdida).
+- Nova visão "Por caminhão (onde se perdeu)" + planilha: turno, caminhão, janela de carregamento, saída e o último bipe no CGE.
+- PROVADO: a base seguinte leu o pacote numa viagem que saiu do CGE. PROVÁVEL: rota do destino + janela de carregamento
+  (o turno pode ter mais de uma possibilidade, e a tela diz quais). SEM SAÍDA: nunca visto fora do CGE.
+- Rota, carga e destino vêm dos bipes de carregamento de cada caminhão; o 2º segmento vem do plano de docas.
+- Conferido no JMS com 15 remessas: 8 provadas, 6 prováveis, 1 sem saída; 115 caminhões lidos, nenhuma falha.
+  As 8 provadas são idênticas à conferência manual. Leva cerca de 3 minutos.
+- Corrigido antes de publicar: a leitura dos bipes de carga pede o CÓDIGO da base; com o nome o JMS devolve zero sem erro.
+2.67.0 (26/11/2026) - Indicadores teste Mikael: filtro por MÊS e 30 DIAS, com visão geral do período
+- Campo "Período": Dia + 6 anteriores (como antes), Últimos 30 dias, ou Mês inteiro (escolhe o mês).
+- Visão geral do período: aderência no consolidado, aderência média dos dias, melhor e pior dia, tendência (2ª x 1ª metade),
+  calendário de aderência, aderência por semana, por área e por dia, constância (dias na meta por indicador),
+  distância da meta e painel de metas do período. Clique num dia para ver só ele; "consolidado" volta.
+- Matriz de 7 e de 30 dias (botões na página Matriz) e Matriz do mês, com a coluna do consolidado.
+- Ponto a ponto e Por área também funcionam no consolidado.
+- Consolidado é conta deste painel: taxas = soma dos numeradores / soma dos denominadores (não é média de percentuais);
+  volume triado = total; backlog e pendências = média diária; espera = mediana. O dia de hoje fica fora.
+  O número mensal oficial do JMS pode diferir; os últimos 2 dias ainda podem mudar.
+- Mês e 30 dias fazem centenas de consultas e levam alguns minutos. Cada modo guarda a própria última leitura.
+- Listas de viagens agora lidas em blocos de 7 dias.
+- Testado com 10 casos da conta e com as telas usando dados falsos; falta conferir com o JMS real.
+
+2.66.0 (26/11/2026) - Prazo SC→HUB e Atraso SC→SC: painel de CAUSA RAIZ
+- Nova aba "★ Causa raiz" (abre sozinha depois de Analisar) nos dois módulos; as tabelas antigas continuam nas outras abas.
+- Topo: causa raiz com o passo a passo. Quatro respostas: foi o veículo que trouxe? foi falta de pessoas? foi falha operacional? foi planejamento?
+- Cada atraso entra em um só grupo: veículo de chegada, planejamento/janela, pátio e descarga, dentro do SC, veículo de saída, sem dado.
+- Plano de ação por impacto; mapa de janelas (dia x corte) clicável com pedido a pedido; tempo por etapa (atrasados x no prazo);
+  tipo de falha dentro do SC; turnos e hora a hora; veículos, linhas e destinos que mais pesam.
+- Falha pontual: até 20% do mesmo veículo e janela ficou para trás (mínimo 5 no grupo) = falha operacional.
+  Lote inteiro atrasado: pico (volume 1,3x o típico) ou volume normal.
+- FALTA DE PESSOAS não existe no JMS: o painel só afirma se você preencher quadro previsto e presentes do turno (faltou = menos de 95%).
+- Veículo atrasado que chega antes do corte mas não deixa o tempo mínimo (10% mais rápidos do que saiu no prazo) conta como transporte;
+  plano que já não dava esse tempo conta como planejamento. Por isso os grupos podem diferir das abas antigas.
+- Excel: novas abas Causa raiz, Plano de ação, Motivos, Janelas x causa, Diagnóstico operacional, Quadro por turno e Onde o tempo se perde.
+- SC→SC: o cruzamento de viagens de chegada passou a incluir as linhas no prazo (para comparar); saiu o cartão "Causa principal" antigo.
+- Para as medidas completas no SC→HUB use "Todas as linhas".
+- Arquivos novos: causaraiz.js, causadash.js, causadash.css. Testado com dados de teste (22 casos + telas); falta conferir com dados reais do JMS.
+
+v2.65.0 - NOVO MÓDULO 'Consulta em massa de pacotes' (consulta.html, consulta.js, consultacore.js, consulta.css), adaptado do rastreio_em_massa_jms.html do usuário: 48 colunas na mesma ordem, nomes e larguras (conferido com o arquivo original), aba Sheet0, partes de 100 mil linhas, lista de pendentes, redução automática de consultas simultâneas. No hub: usa a sessão do JMS (sem colar chave), abre .txt/.csv, cabeçalho do Excel na paleta padrão, aba 'Ultima movimentacao' (1 linha por pedido), resultado visual (onde está agora, última bipagem, sem histórico, busca e caminho de cada pedido, sem nomes de pessoas na tela). Item no menu de todas as telas e cartão no Início. Medido no JMS real: datas de hoje trazem o histórico completo (igual a 30 dias) e o servidor limita a página a 100 linhas; 100 pedidos = 1.358 bipagens sem repetir nem faltar. Módulo testado com JMS SIMULADO (3.000 e 1.200 pedidos, 108 mil linhas em 2 partes, falha HTTP 500, sessão recusada, Parar); não testado na extensão recarregada.
+v2.64.0 - RECEBIMENTO: (1) retirada a regra 'chegada há mais de 24 h = descarregado': sem bipe de descarga o veículo continua no pátio, por mais que espere. (2) O DIA considera a DESCARGA REAL: o dia em que a descarga passou da metade da carga (lista de bipes). Quem descarregou antes do dia alvo não é do dia alvo, mesmo com check-in/deslacre registrado depois ou sem registro; aparece no dia em que descarregou. Bipes avulsos não mudam o dia. Se metade ou mais foi bipada antes do check-in no mesmo dia, o registro é que atrasou (não vira pátio). Adiantado no mesmo dia continua no dia; atrasada continua no dia planejado e aparece no dia em que chega. Testado com 17 casos em JMS simulado (dia alvo e véspera) e conferido no JMS real 26/11 12:07: 19 veículos = 4/4/2/9, fora do dia os 2 que chegaram na véspera.
+v2.63.0 - RECEBIMENTO, situação pelos BIPES DE DESCARGA (substitui a v2.56). Medido no JMS em 26/11: as 10 viagens com check-in estavam 'Concluídas' (uma com 12 de 18.875 bipados e sem deslacre), e o RESUMO de bipes andava muito atrasado (8.714 x 27.283; 171 x 2.782). Agora o coletor lê a lista bipe a bipe (página única; secundária nos dois endpoints) e vale só o que veio depois do check-in/deslacre. NO PÁTIO = check-in sem digitalização de descarga (sem deslacre, menos de 1% bipado = bipes avulsos, fica no pátio com aviso). DESCARREGANDO = com digitalização e não terminada. DESCARREGADO = término registrado pela operação, ou >= 99%, ou >= 90% parado há 30 min, ou >= 50% parado há 90 min (com diferença), ou chegada há mais de 24 h. 'Concluída' do JMS não é mais usada. Veículo com check-in CONTA como veículo do dia mesmo sem carga (volume 0). Adiantado no mesmo dia continua no dia (já era assim; teste incluído). Coleta real de 26/11 12:02: 19 veículos = 4 descarregados, 4 descarregando, 2 no pátio, 9 em trânsito; 7 planejados sem carga fora da conta. Testado também com os casos reais; não testado na extensão recarregada.
+v2.62.0 - BACKLOG em tempo real e visual novo (paleta padrão). Roda no motor em segundo plano junto com o piso, usando os MESMOS bipes (sem reler o JMS); a única consulta a mais é o horário de processamento. Leitura a cada 5 min no motor (um ciclo completo leva alguns minutos; a conferência de 'sem processamento' é refeita a cada 20 min). Tela: selo Ao vivo/Atrasado/Parado, total, caminho Recebimento > Processamento > Expedição com o significado de cada fila, turno em andamento (quanto já resolveu do herdado), HOJE hora a hora (parcial), entrou x saiu, viradas, rotas, idade, veículos, e quadro 'O que cada coisa significa'. A unidade é a da Saída de veículos. Sem motor, a tela calcula sozinha e repete a cada 10 min. Testado em bancada com JMS SIMULADO (30/40/20 conferem); não testado com dados reais.
+v2.61.0 - INDICADORES TESTE MIKAEL, layout refeito no estilo Power BI com a paleta padrão do projeto (a da Avaria): páginas Visão geral (cartões, aderência por dia, distância da meta, painel de metas), Ponto a ponto (lista lateral e 6 visuais numerados: evolução, velocímetro, passo a passo da conta, composição, dia a dia, campos do JMS), Matriz 7 dias e Por área. Filtro de dia vale para o relatório inteiro sem reler o JMS. Consultas e contas não mudaram. O trecho do indteste.css usado pelo Backlog não mudou. Testado na prévia com dados SIMULADOS (23 indicadores, filtros, estado sem dados, tela de 860 px); não testado com dados reais.
+v2.60.0 - PISO EM SEGUNDO PLANO: o piso da Saída de veículos agora é mantido por um motor invisível da extensão (piso-bg.js + saida/motor.js, API offscreen), com qualquer módulo aberto ou nenhum. Lê as viagens a cada 5 min e o piso a cada 10 min (um ciclo completo leva alguns minutos), salva o resultado e a tela de Saída só mostra o salvo, atualizando ao vivo (não consulta o JMS em dobro). Botões Atualizar, Parar e planilhas passam pelo motor. O motor é recriado pelo alarme de 1 min se o Chrome o derrubar, religa se ficar 20 min travado e se renova a cada 24 h. A tela avisa quando o número tem 30 min ou mais. Sem suporte a offscreen, a tela calcula sozinha como antes. Permissões novas: offscreen e unlimitedStorage. LIMITES: só funciona com o Chrome aberto, a extensão ligada e a sessão do JMS válida; usa memória e consulta o JMS o dia todo. Testado em bancada que imita o navegador, com JMS SIMULADO; NÃO testado no Chrome real com a extensão recarregada. A regra do cálculo do piso (pisocore.js) não mudou.
+v2.59.0 - INDICADORES TESTE MIKAEL, visão nova: placar do dia contra as metas oficiais (metas.js; SC→HUB usa a meta SC-DC, sacas na saída usa Criação de Lotes, os dois 'sem bipe' usam Falta de Bip), lista do que está fora da meta em ordem de distância e com quantos pedidos faltaram/excederam, mapa dos 7 dias, cartões com gráfico maior, linha da meta, composição e filtros, e VISÃO COMPLETA por indicador (gráfico grande, dia a dia, todos os campos do JMS por dia, consolidado, melhor/pior dia, fórmula e tela de origem; setas e Esc). Consultas e contas não mudaram (indtestecore.js intacto). Indicadores sem meta não recebem cor de bom/ruim. Testado na prévia com dados SIMULADOS (23 fichas, filtros, estado sem dados, tela estreita); não testado com dados reais nem na extensão recarregada.
+v2.58.0 - AVARIAS, prazo de 6h conclusivo. CORREÇÃO: o deslacre passa a ser o da viagem em que o pacote foi RECEBIDO (antes era o da viagem do bipe de carregamento da origem, que às vezes não é a que trouxe o pacote; isso marcava 3 casos do CGE como 'não respeitou' indevidamente e deixava 2 sem medição). Sem deslacre no JMS (paradas de rota secundária), o resultado é provado pelos limites: o deslacre fica entre a chegada do veículo (ou o carregamento para a base) e o 1º bipe de recebimento; a célula mostra 'no máx.' ou 'no mín.'. Tela e planilha mostram no topo, por produto: base, deslacre (ou o intervalo), registro, TEMPO e RESPEITOU/NÃO RESPEITOU, quem abriu a reclamação e se passou antes por outra base. Conferido com os 31 casos do export de 26/11 10:00 + consulta ao JMS: outras bases 12 de 12 respeitaram (maior tempo 5h04); CGE 6 respeitaram e 13 não (5 dependem da viagem do carregamento, porque o recebimento não informa a viagem). O evento 卸车 do registro de operações NÃO serve como deslacre (em 39 viagens, só 9 de 15 bateram em até 5 min). Testado no Excel 16; não testado na extensão recarregada.
+v2.57.0 - AVARIA: meta passou de ≤ 90 para ≤ 120 ppm (confirmado pelo usuário), no cartão da tela de Avarias, na página Indicadores (metas.js) e na planilha (aba Contra nós e Dash antigo, com as cores). Testado: 120 = dentro, 121 = fora. Não testado na extensão recarregada.
+v2.56.0 - RECEBIMENTO, situação de cada veículo (regra do usuário): DESCARREGADO = Concluída no JMS; DESCARREGANDO = tem deslacre no CGE e ainda não concluída (antes exigia também bipe de descarga); AGUARDANDO NO PÁTIO = só check-in, sem deslacre; EM TRÂNSITO = em trânsito no JMS (estado 3). Quem não saiu aparece como AINDA NA ORIGEM. Vale no painel (novo cartão Em trânsito), na planilha do dia (coluna SITUAÇÃO, antes 'A CHEGAR') e nos deslocamentos (quadro e visão para print separam em trânsito de ainda na origem). Correção junto: o deslacre usado agora é só o do CGE (o da lista do JMS só vale quando a rota termina no CGE). Há aviso quando existe bipe de descarga sem deslacre. Testado com dados simulados; não testado com dados reais do JMS nem na extensão recarregada.
+v2.55.0 - AVARIAS mais claras (tela e planilha): quadro com a conta fechada 'quem bipou a avaria primeiro' (CGE + outra base + ninguém = total de reclamações); o ranking passou a se chamar 'Quem ABRIU a reclamação'. Tempos do deslacre ao registro para as OUTRAS bases (aba Contra nós: por base com mediana/menor/maior, produto a produto e faixas) e para o CGE (aba O que o CGE fez: mediana por turno, produto a produto e faixas). As faixas do CGE agora contam só os produtos que o CGE bipou primeiro. Testado no Excel 16 com dados simulados: 1228 fórmulas sem diferença real, linhas de tabela da tela iguais no Excel. Conferido no export real de 26/11: 31 = 19 (CGE) + 12 (outras). Não testado na extensão recarregada.
+v2.54.0 - EXTRAVIO: meta passou de ≤ 450 para ≤ 800 ppm (pedido do usuário), na tela de Extravios, na página Indicadores (metas.js) e na planilha (Dash, Resumo, Taxa diária e cores). Corrigido junto um defeito antigo: no Excel em português a folga/excesso aparecia como '200,000 ppm' ou ',000 ppm'. Testado no Excel 16 com 600, 800 e 801 ppm (800 = dentro, 801 = fora), sem erro de fórmula. Não testado na extensão recarregada. A meta de avaria NÃO foi alterada (segue ≤ 90 ppm).
+v2.53.0 - AVARIAS SEGMENTADO (pedido do usuário: separar o que o CGE fez do que reclamaram, sem repetir). Tela e planilha em duas partes: '1 · Contra nós' (ranking das bases com papel, valor; avaria bipada por OUTRAS bases com o prazo delas; local do dano; tipo) e '2 · O que o CGE fez' (nossos bipes de avaria e nosso prazo de 6h, por turno do bipe; faixas de tempo; turno responsável por dia, separado por dia alvo quando há vários; lista 'bipamos avaria e mesmo assim expedimos'). SAÍRAM por repetir números: quadros antigos pela declaração/fechamento (tela e abas 'Dash' e 'Resumo' com os 18 gráficos e a calculadora de PPM digitável), abas 'Ranking de bases' e 'Dia e turno no CGE', prazo por base reclamante (mostrava o nosso atraso sob o nome de quem reclamou), 'quem registrou x quem bipou', quadros de tempo do destino, e as colunas de prazo pela declaração nas abas 'Avaria' e 'Tickets de avaria'. O PPM (JMS) ficou em cartão na 'Contra nós'. Abas: Contra nós | O que o CGE fez | Rastreio por produto | Linha do tempo | Avaria (layout do gestor) | Taxa diária. Cópia anterior em PainelCGE1234_backup_avarias_v2.52.0. TESTADO no Excel 16 com dados simulados: sem reparo, 940 fórmulas sem diferença nem erro, nenhuma célula ####, tela x planilha iguais nas duas partes (11 e 21 linhas de tabela, 5 cartões, 5 faixas). NÃO testado com dados reais nem na extensão recarregada.
+v2.52.0 - AVARIAS, PLANILHA IGUAL À TELA: nova 1ª aba 'Painel' com as mesmas seções da tela, na mesma ordem (cartões, dia x turno responsável, aviso das 02h, ranking completo, prazo de 6h por quem bipou / quem relatou / base que bipou, quem registrou x quem bipou, base do primeiro bipe e os 3 quadros de tempo), tudo por fórmula sobre 'Rastreio por produto'. Os quadros de rastreio que ficavam no fim do 'Dash' foram para ela; 'Dash' segue com a análise anterior. Nos quadros de tempo a planilha mostra horas decimais (7,50) e a tela h:mm (7h30). TESTADO NO EXCEL 16 com planilha gerada pelo mesmo código (dados simulados): abriu sem reparo, 1.701 fórmulas recalculadas sem diferença nem erro (99 são zeros que a biblioteca não grava no arquivo), 18 gráficos no Resumo, 60 links para a Linha do tempo; tela x aba Painel: 30 linhas de tabela, 9 cartões e 15 faixas iguais; aparência revista em PDF. A aba Painel NÃO foi testada com dados reais.
+v2.51.0 - AVARIAS: (1) PAPEL de quem registrou contra nós (base remetente, outra base antes do CGE...), ONDE há bipe de avaria e BASE do primeiro bipe; (2) PRAZO DE 6h do deslacre até o primeiro bipe de avaria, no trecho de quem bipou (RESPEITOU / NÃO RESPEITOU / NÃO DÁ PARA MEDIR), por quem bipou, por base que relatou e por base que bipou, no painel, no detalhe de cada produto e na planilha (Rastreio por produto, Ranking de bases e Dash). A declaração não entra no prazo (lançada pelo sistema por volta das 02h). Sem deslacre no destino, só conta 'respeitou' quando já deu até 6h desde a chegada do veículo (o deslacre vem depois dela). Reais (220, fechamento 18 a 24/11): respeitou 50, não respeitou 145, sem medição 25; bipe do CGE (173): 5 / 145 / 23; bipe de base depois do CGE (46): 45 / 0 / 1 (27 dos 45 medidos desde a chegada); 1 sem bipe de avaria. 5.678 fórmulas recalculadas, 0 divergências; tela revista com dados simulados. NÃO testado na extensão recarregada nem aberto no Excel.
+v2.50.0 - AVARIAS, TURNO RESPONSÁVEL (regra do usuário): é o da expedição do CGE; sem o bipe de carregamento, o da ÚLTIMA MOVIMENTAÇÃO do produto no CGE (até a declaração). Saiu a categoria 'sem bipe de expedição' do painel e da planilha; na lista de produtos e na aba 'Rastreio por produto' o turno preenchido pela última movimentação fica em ROXO, com o bipe usado. Com os 220 tickets reais (fechamento 18 a 24/11): T1 49, T2 96, T3 75; 150 preenchidos pela última movimentação, 146 deles em bipe de pacote problemático (é o turno que registrou, não prova quem danificou). 4.742 fórmulas recalculadas, 0 divergências. CRUZAMENTO com a tela de arbitragem 'Minha responsabilidade' (não integrada ao módulo): 220/220 iguais em número, base que registrou, valor, fechamento e data de declaração. NÃO testado na extensão recarregada nem aberto no Excel; tela não revista visualmente após este ajuste.
+v2.49.0 - AVARIAS, RASTREIO PONTO A PONTO (todas as avarias são abertas por outras bases contra o CGE; dia alvo = FECHAMENTO): para cada produto: viagem que trouxe ao CGE, deslacre e chegada no CGE, bipe de avaria no CGE, expedição do CGE (dia, turno, viagem), deslacre/chegada/descarga no destino, bipe de avaria no destino, declaração e fechamento, com a linha do tempo de todos os bipes. Painel: matriz DIA x TURNO em que o CGE expediu os fechados (os sem bipe de expedição à parte), ranking das bases que registraram contra nós, gaps deslacre -> avaria bipada, aba 'Rastreio por produto'. Planilha: abas novas 'Ranking de bases', 'Dia e turno no CGE', 'Rastreio por produto' e 'Linha do tempo' (quadros por fórmula) e, no Dash, gap, dia/turno de expedição e top 15 bases. 'Turno por' ganhou 'Expedição' (padrão). ACHADO: nos 220 tickets fechados de 18 a 24/11 a declaração saiu entre 02:00 e 02:19 (lançamento do sistema), por isso o prazo antigo 'até 6h' pela declaração foi mantido só com esse nome; o registro em campo é o bipe de pacote problemático. Testado com o código novo e os 220 tickets reais dentro do JMS (4.872 fórmulas recalculadas por avaliador próprio, 0 divergências) e tela com dados simulados. Nos reais: 70 com bipe de expedição no CGE (T1 12, T2 15, T3 43), 150 sem; avaria bipada no CGE em 173 e no destino em 46; deslacre no destino disponível em 37 de 70 (o JMS não dá o deslacre de paradas intermediárias de secundária; mostra-se a chegada do veículo em coluna separada). NÃO testado na extensão recarregada nem aberto no Excel.
+v2.48.0 - SORTER, bot do Feishu: o mesmo relatório mostrava rejeitos e produção diferentes. CAUSA: o topo vinha do Resumo do sorter e os blocos 'REJEITOS DA HORA/DO DIA' da lista peça a peça, que contava peças ainda sem saída e linhas repetidas pela paginação (107 em 70.000), usava a memória do painel mesmo atrasada e, sem o painel, lia só 20 mil linhas (hora antiga saía incompleta ou zerada). AGORA: totais, rejeitos e motivos (hora e dia) saem só do Resumo do sorter; a lista (sem repetidas, só peças com saída, a mesma regra do Resumo) serve para rotas, saídas, induções e segmentos, e o relatório avisa quando ela cobre menos que o Resumo; memória atrasada é relida; leitura até 40 mil linhas. Testado com o código antigo e o novo contra o sorter real em 26/11 (07h, 06h, 04h, inclusive memória atrasada e modo completo): o antigo divergiu nas 3 horas, o novo bateu em todas as 10 conferências; nada foi enviado ao Feishu. NÃO testado: envio real, extensão recarregada, aba Relatório aberta na tela. O app Windows SorterMonitor (pasta SOTCGE) tem o mesmo feishu.js antigo e NÃO foi alterado.
+v2.47.0 - RECEBIMENTO (pedidos do usuário): (1) SEM ESTIMATIVAS: veículo planejado sem carga no sistema não entra em número nenhum (nem na contagem) e passa a contar sozinho na atualização em que o JMS trouxer a carga; rota secundária (sem pacotes no JMS) conta como viagem quando tem movimento. As fora ficam listadas ao clicar em Volume previsto e na aba 'Qualidade dos dados' (falha operacional também deixa de olhar para elas). (2) TURNO pela chegada: real para quem chegou no dia, prevista para quem ainda vem, planejada quando não há uma das duas. (3) Planilha1: resumo só com TURNO, VOLUME REAL, DESCARREGADO e PENDENTE DE RECEBIMENTO (M2:P6; Total Geral na linha 6); saíram as duas somas por turno planejado/previsto, as linhas de situação, a de sem bipe e a de estimativa; tabela com TURNO, SITUAÇÃO e DESCARREGADO por viagem. (4) Deslocamentos e Visão print com o mesmo dia, turnos (06:00–14:00, 14:01–22:20, 22:21–05:59) e viagens do painel, inclusive secundárias (antes: dia a partir das 06:00, turnos 06/14/22 e horário sempre planejado). Testes: JMS simulado (79 conferências), dados reais de 25 a 27/11 sem rastreio Techis (resumo, painel e deslocamentos iguais turno a turno) e painel em modo demonstração. NÃO testado com a Techis real, na extensão recarregada nem aberto no Excel.
+v2.46.0 - RECEBIMENTO, regra de atraso e adiantamento (definida pelo usuário): adiantada que chegou sai do dia planejado e vai para o dia real da chegada; atrasada PERMANECE no dia planejado e entra também no dia real da chegada ou, enquanto está a caminho, no dia previsto pela movimentação (rastreio; sem ele, previsão do sistema JMS ou rota; sem nenhuma, no dia de hoje). Antes a atrasada a caminho entrava no dia consultado qualquer que fosse a previsão (consultando amanhã, entravam também as de hoje ainda não chegadas). No dia previsto, o turno segue a previsão. A entrada e a saída se ajustam quando a previsão muda. O painel (ao clicar em Volume previsto) e a aba 'Qualidade dos dados' listam as que ficaram para outro dia. Testado com JMS simulado (12 conferências, inclusive previsão de rastreio mudando) e com dados reais de 24 a 27/11, sem o rastreio Techis: painel, planilha e deslocamentos iguais nos 4 dias. NÃO testado com o rastreio Techis real, na extensão recarregada nem aberto no Excel.
+v2.45.0 - RECEBIMENTO: viagem planejada para o dia consultado que chegou à base em dia ANTERIOR (chegada real; sem ela, deslacre) sai desse dia e conta no dia em que chegou, no painel, nas planilhas e no que mais usa a coleta. O painel mostra quantas ficaram fora (detalhe ao clicar em Volume previsto) e a planilha lista na aba 'Qualidade dos dados'. Corrigido junto: o filtro do JMS não traz, na busca até o dia, a viagem com saída planejada depois dele que saiu e chegou adiantada (GRU-CGE-0000-1: saída planejada 26/11 00:00, saiu 25/11 08:08), e ela sumiria dos dois dias; a coleta agora olha também os 2 dias seguintes. Testado com JMS simulado (6 conferências) e com dados reais de 25 e 26/11: saíram do dia 26 a GRU-CGE-0000-1 e a VDC-CGE-0800-1, as duas aparecem no dia 25, e painel, planilha e deslocamentos bateram nos dois dias. NÃO mudado: viagem planejada para dia anterior que chegou depois, ou ainda não chegou, continua como antes (pode aparecer nos dois dias). NÃO testado na extensão recarregada nem aberto no Excel.
+v2.44.0 - RECEBIMENTO: painel, planilha do dia, Deslocamentos e Visão print passam a usar a MESMA conta. Causas da diferença: (1) a planilha somava estimativa (carreta 15.000 / truck 8.500) de veículo sem carga e o painel não; (2) o painel contava as viagens adiantadas de dias seguintes e a planilha não; (3) no DESCARREGADO a planilha somava a carga inteira das viagens concluídas e o painel descontava os pedidos sem bipe. Agora: o previsto inclui os programados sem carga com a estimativa (em roxo, com o total estimado no cartão e na planilha), as adiantadas entram nos dois, e DESCARREGADO não conta o que falta bipar nas encerradas, que vai para linha própria 'SEM BIPE' (Pendente = previsto - descarregado). Rota secundária e veículo que não seja carreta/truck sem carga não recebem estimativa. ATENÇÃO, layout da Planilha1: nova coluna K 'SEM BIPE DE DESCARGA' e o resumo passou de L:N para M:O (Total Geral em N10, Pendente em N13). Testado em Node com viagens simuladas, recalculando as fórmulas (46 conferências), e no painel em modo demonstração. Conferido também com o código rodando na página do JMS com os dados reais de 26/11 (31 viagens, sem falha de coleta, sem rastreio Techis): painel, Planilha1 e Deslocamentos iguais em previsto 377.210 (83.500 estimados em 6 viagens) e descarregado 46.027; sem bipe 72.660; pendente 331.183. A conta antiga da planilha daria 118.687 de descarregado, igual a 41.684 + 77.003 da imagem do usuário. NÃO testado na extensão recarregada, nem aberto no Excel.
+v2.43.0 - INDICADORES TESTE MIKAEL: 7 indicadores novos de relatórios oficiais do JMS (13 -> 20): saída e chegada no prazo da linha troncal, saída no prazo da secundária, recebido e ainda não despachado, volumes previstos que não chegaram, volumes sem pesagem na origem e erro de peso acima de 0,5 kg. Testados com o código real no JMS em 23, 24 e 25/11, sem erro; a troncal e a pesagem tiveram a conta conferida contra os campos de taxa do próprio JMS em parte dos dias. O cálculo de veículos do painel continua, separado e identificado. MAPA_MODULOS_JMS.md ganhou as abas internas. Tela não revista visualmente e extensão não recarregada.
+v2.42.0 - NOVO MÓDULO 'BACKLOG' (menu lateral): recebimento, processamento e expedição pendentes em cada virada de turno (turnos editáveis, padrão 06/14/22h), quanto o turno seguinte resolveu, por rota e por veículo, com planilha. NOVO MÓDULO 'INDICADORES TESTE MIKAEL': 13 indicadores dos relatórios oficiais do JMS (volume por equipamento, triagem normal, triagem errada, envio errado, sacas, pesagem, prazo SC→HUB e SC→SC, falta de bipe, avaria, extravio, Backlog SC 24H) + saída/chegada no prazo e espera até o deslacre (definição própria do painel), com o dia escolhido e os 6 anteriores; sem metas. PISO: a esteira cruzada do JMS confirma 'em lote' antes do histórico (medido em 3.000 pacotes: 2.276 confirmados, nenhum que o histórico não confirmasse; 41 s x 138 s). MAPA_MODULOS_JMS.md agora tem filtros, colunas e consultas das telas liberadas. Testado com o código real na página do JMS: indicadores (23 e 24/11) e coleta do Backlog; telas vistas com respostas simuladas. NÃO testado dentro da extensão recarregada no navegador. LIMITES: backlog considera recebimento das últimas 48 h; pacote que saiu sem bipe de carga continua contando até sair da janela; os relatórios do JMS dos 2 últimos dias ainda podem mudar.
+v2.41.0 - RECEBIMENTO (Sem bipe no recebimento): CORREÇÃO GRAVE. A leitura da descarga em páginas de 500 fazia o JMS repetir uns bipes e pular outros: medido com o próprio módulo em 25/11, JBGX26112200038 perdia 585 de 2.354 pacotes (24,9%) e DBGX26112200242 3.630 de 11.076 (32,8%), que podiam aparecer como 'sem bipe no recebimento' tendo sido bipados. Agora lê em página única (0 perdidos nas 3 chegadas retestadas; 70 s -> 2,5 s). RELATÓRIOS DE FALTA DE BIPE NO RECEBIMENTO GERADOS ANTES DESTA VERSÃO DEVEM SER REFEITOS/CONFERIDOS. Gerador ENC: também em página única (não retestado). SAÍDA: piso considera somente o que foi recebido e não carregado ('pacote problemático' sem bipe de descarga fica fora, em linha separada). Novo MAPA_MODULOS_JMS.md.
+v2.40.0 - SAÍDA DE VEÍCULOS. Estimativa em ROXO para quem ainda não carregou (antes sumia quando nenhuma viagem do dia tinha saído): carga = carregado + piso da rota; horário = histórico de lacre da linha. PISO automático (3 dias), mostrado já na página inicial: até 24h pelos bipes, acima disso pelo Monitoramento em tempo real do JMS, separado em lote x solto. NOVA aba 'Indicadores de carga': espera por pacote (sacaria x batido), duração, tempo ativo, pausas, ritmo, por rota, por viagem, por colaborador e quem carregou cada ID; tudo nas planilhas. Corrigidos no pente-fino: aba Piso quebraria (função apagada), erro de tela podia interromper a coleta, separação muito lenta, rota de passagem tomava o piso do CHV. Testado com o código de produção rodando na página do JMS com dados reais (18 min, 0 falhas; a correção das rotas de passagem foi conferida nos mesmos dados) e testes automáticos. NÃO testado dentro da extensão recarregada.
+v2.39.1 - Mapa no celular: a pedido do usuário, liberado no manifesto o acesso a https://sorter-mapa-contagem.vercel.app (somente esse endereço). O envio continua desligado até o usuário preencher endereço e chave em Sorter > Metas > Destinos e mensagens. Só envia com o painel do Sorter aberto. Envio não testado.
+v2.39.0 - SORTER atualizado de 1.20.2 para 1.20.35 (pasta SOTCGE\SorterMonitor, 23-24/11): 47 arquivos de app\web, com os módulos novos segmentos.js e alertticker.js e o bot do Feishu novo (relatório em cartão, rejeitos por motivo, falta de plano por segmento, lista completa dos rejeitos). CSS: usado o da compilação 2.17.35, porque o de app\web (23/11 21:53) deixava 223 de 312 classes sem estilo. MANTIDO o background.js do Hub (o clique no ícone continua abrindo o Hub). 'MAPA NO CELULAR' VEM DESLIGADO: a pasta trazia endereço externo (Vercel) e chave preenchidos, que enviariam o mapa do sorter para fora; para usar, preencher em Metas > Destinos e mensagens. Corrigidas caixas de marcar e campo de senha nas configurações. SAÍDA: a coluna de situação ficava fora da tela em 'Saídas de hoje'; botões da aba Piso sem estilo. Testado com sorter SIMULADO no navegador (13 abas, configurações, Feishu interceptado, tema escuro) e carga do service worker. NÃO testado no sorter real, no Feishu real nem na extensão recarregada. Conhecido: em largura de celular o Sorter tem 34 px de rolagem lateral.
+v2.38.0 - Saída de veículos: CORREÇÃO DE PRECISÃO na leitura de bipes (a v2.37.0 podia contar menos e perder o último bipe: o JMS perde linhas quando pagina; agora lê em página única e, nas secundárias, nos dois endpoints). NOVO: aba 'Piso e estimativas': saldo de piso (recebido e não carregado) por rota, segmento, doca e idade, conferência dos antigos no histórico individual, o que está a caminho ou sem bipe de descarga (fora do total), estimativa de saída das viagens abertas, planilha do piso e lista de pacotes. Sem sorter. A primeira leitura baixa muitos dados e leva vários minutos. Testado: motor sobre dados reais de 25/11 (confere com conta independente), teste de ponta a ponta da aba com JMS simulado e repetição das 30 viagens. NÃO testado dentro da extensão recarregada nem conferido visualmente.
+v2.37.0 - Saída de veículos refeita a partir do mapeamento real do JMS (25/11; ver MAPEAMENTO_TRANSPORTE_JMS.md). CORRIGIDO: veículo carregando aparecia como concluído (o loadEndTime do JMS é só a hora do último bipe). Situações novas: NÃO INICIADA, AGUARDANDO, CARREGANDO, CARGA PARADA, CARREGADA, CARREGADA LACRADA, EM TRÂNSITO, NO DESTINO, CANCELADA, cada uma com a 'prova no JMS' na tela e nas planilhas (nova aba 'Situação real'). Bipes um a um para quem está no pátio sem lacre; secundárias pelos endpoints próprios; selo do lacre; check-in (startSignTime); rotas de passagem contam só os bipes do CGE; viagens fora do dia com carga no pátio aparecem; saída comprovada também pelo destino. Sem percentual estimado com carga aberta; Planilha1 só com remessas reais. Testado em Node: coleta do painel executada sobre 30 viagens reais de 25/11 17:24 (JMS simulado com esses horários e quantidades), 12 casos de borda e desenho das 9 abas. NÃO testado dentro da extensão recarregada no navegador.
+v2.36.0 — SemMov: visão "recebemos × mandamos"
+  - Novo painel na tela do SemMov (botão "Consultar e ver", só Monitoramento, rápido): separa o que RECEBEMOS e NÃO MOVIMENTAMOS (parado no CGE: chegada / em lote / problemático), o que está A CAMINHO de nós,
+    o que o JMS marcou como EXPEDIDO, MAS NÃO CHEGOU (outras bases) e o resto, com turno do último bipe, aging e base.
+  - "Verificar pacote a pacote": consulta o histórico de bipes em lotes de 100 com pausa, mostra o tempo restante, tem limite (mais antigos primeiro) e pode ser cancelado. Para cada pacote diz ONDE O PROCESSO PAROU
+    (1 chegada · 2 descarga · 3 ensacado · 4 carregado · 5 expedido) e o que faltou, com quem, quando e turno; para o expedido, se houve movimento no destino. Aceita também uma lista de remessas colada.
+  - "Expedido, mas não chegou" separado por QUEM MARCOU (5.544 pacotes com a marca do JMS no exemplo): outra base marcou (conferir se fomos nós que enviamos), enviado a nós por outra base e ainda não recebemos, nós marcamos no CGE, marca do JMS com o pacote hoje parado no CGE. A verificação pacote a pacote acrescenta o SENTIDO (nós enviamos / enviaram para nós / recebemos e não saiu).
+  - Planilha: aba "Dash · Expedido não chegou" dedicada a TODOS os pacotes com a marca do JMS, separados por lado (marcado por nós × marcado por outras bases) e situação, com base, operador, aging e turno de cada lado, e o sentido (nós enviamos / enviaram para nós) quando há verificação; lista "Expedido não chegou (marca JMS)" com a coluna de quem marcou.
+  - Opção TODOS na verificação (recebidos, expedidos e não chegou primeiro; "Todos (sem limite)" também disponível, com estimativa de tempo).
+  - "Baixar planilha da visão": segmentada por sem movimentação: Dash geral + uma Dash por grupo (motivo, problema do JMS, aging, base, próxima parada, operador, cliente, produto, estado, tudo por turno T1/T2/T3 + onde o processo parou) e uma lista por grupo. Montada por partes. A planilha SemMov completa continua igual.
+v2.36.0 — Padrão de cores único nas planilhas
+  - Todas as planilhas (Extravio, Expedição D-2, Sem Movimentação, Falhas, Previsão de descarga, Prazo/SC–DC, FBR) usam a paleta da Avaria:
+    fundo branco/cinza-claro, cabeçalho azul-petróleo escuro, destaque vermelho J&T, verde/âmbar/vermelho de meta, amarelo para células de digitar.
+  - Nenhuma coluna, fórmula ou dado foi removido: só cores.
+  - Extravio: Dash reconstruída (1ª aba): quantidade geral, valor extraviado, PPM, status da meta (≤ 450: ABAIXO/ACIMA DA META com a diferença em ppm), extravios e valor por turno (com barras) e top 10 clientes (origem do pedido). Resumo e Taxa diária continuam.
+  - Extravio: "culpados na origem". Ao gerar, a extensão reaproveita as regras de busca pacote a pacote que já tem (histórico de bipes, saca, viagem, carregamento e lacre) para cada remessa com extravio: acha a última movimentação DENTRO DO CGE (só bipes da unidade CGE; saídas para outras bases não contam) antes da ordem: quem, quando (hora), TURNO e operação e o responsável provável; culpado provável = responsável (ou, sem ele, quem deu o último bipe) · unidade · turno. Colunas novas na aba Extravio (última movimentação, culpado, papel, diagnóstico e conclusão) e bloco "Culpados na origem" na Dash. Se o JMS não devolver os bipes, a planilha sai normal com o aviso "sem rastreio".
+  - Extravio: classificação INTERNO × EXTERNO (colunas "Interno/Externo" e "Motivo"): Interno = teve bipe no CGE e não há evidência de saída; Externo · antes do CGE = nenhum bipe no CGE; Externo · depois do CGE = saiu do CGE em viagem. Sem histórico de bipes no JMS = Indefinido (a base responsável do JMS não decide: vem sempre como o próprio CGE). Dash: bloco Interno × Externo (com turno da última movimentação) e bloco "Extravio interno por turno" (internos, valor, operador com mais casos e matriz operador × turno).
+  - Metas: em todos os indicadores o texto é "dentro da meta" (atende ≤ ou ≥ da meta) ou "fora da meta" (ex.: extravio ≤ 450 ppm, avaria ≤ 90 ppm).
+  - Extravio: contagem por tipo primário/secundário agora também funciona quando o texto vem com chinês.
+  - Extravio: Resumo mostra a taxa em ppm com meta ≤ 450 (verde dentro / vermelho acima) e a aba Taxa diária marca os dias acima da meta.
+
+v2.35.0 (indicadores): novo arquivo metas.js com os 13 indicadores do Onboarding – Indicadores v1 (regra de cálculo, onde no JMS, D-1/D-2, meta, leitura maior/menor é melhor e peso no Ranking). Nova página 'Indicadores' (menu): simulador do Ranking de SCs (pontuação 0–120 por indicador pela regra do deck: abaixo da mínima = 0; mínima→meta = 0 a 100; meta→desafio = 100 a 120; nota = 0,3 Eficiência + 0,2 Extravio + 0,1 SC–SC + 0,1 SC–DC + 0,1 Avaria + 0,1 Erro de Envio + 0,1 Erro de Triagem), acompanhamento dos complementares contra a meta e catálogo. Metas aplicadas nos módulos: Prazo SC→HUB (= SC–DC, meta ≥93%), Atraso SC→SC (SC–SC ≥94%), Avarias (≤90 ppm) e Extravios (≤450 ppm) ganham cartão com meta e cor (verde atingiu / vermelho fora); planilha de Avarias (Dash: PPM ≤90) e de Deslocamentos (Dash: Eficiência grupo A ≥900, grupo B ≥800, amarelo entre 800 e 900). Mínima e desafio só constam no deck para SC–SC (75,2% / 100%); nos demais são digitados na página. Pontuação conferida com a tabela do slide 25 (diferença máxima 0,03 por arredondamento). Ainda sem módulo na extensão: Erro de Envio, Erro de Triagem, Shipping Time, Criação de Lotes e Sem Identificação. Testado em Node e no navegador com chrome simulado; não testado no JMS real.
+v2.34.2 (deslocamentos): aba Dash da planilha refeita em tema BRANCO e mais clara: HC por turno (células amarelas em C6:C8, com cabeçalho 'Pessoas'), EFICIÊNCIA por turno agora com o VOLUME DO DIA ao lado (volume ÷ HC) e linha GERAL, e quadro ROTAS DO DIA com zebra, turno e situação coloridos. A Config Turno lê o HC de Dash!C6:C8. Testado em Node e LibreOffice; não testado na extensão.
+v2.34.1 (avarias): aba Dash da planilha em tema BRANCO (cartões cinza-claros, texto escuro). A quantidade processada é GERAL (uma célula amarela, D16) e o PPM também é GERAL = (total de avarias ÷ processada) × 1.000.000; por turno aparece só a quantidade de avarias e o % do total. Testado em Node e recalculado no LibreOffice.
+v2.34.0 (avarias): a planilha exportada agora abre na aba 'Dash' (1ª aba), com tudo por fórmula: cartões (total, % no prazo de 6h, fora, sem deslacre, PPM), área de PPM com células amarelas para digitar a QUANTIDADE PROCESSADA por turno (ou o total do dia) e PPM = (avarias ÷ processada) × 1.000.000 por turno e geral, referência do relatório do JMS (aba Taxa diária), quadro por turno (total, %, valor, no prazo, fora, sem deslacre, % no prazo) e local do dano (top 10 + outros, com T1/T2/T3 e % no prazo). Célula 'Turno por' (Registro/Fechamento) no topo. Abas: Dash, Resumo, Avaria, Taxa diária (gráficos do Resumo seguem na 2ª aba). Avaria ganhou as colunas 'Turno (registro)' e 'Turno (dashboard)'. Testado em Node e recalculado no LibreOffice; não testado na extensão.
+v2.33.0 (avarias): nova aba 'Dashboard' na tela de Avarias (abre primeiro; a tabela de tickets fica na aba ao lado). Mostra: total de avarias e valor; % registradas no prazo de 6h do deslacre (e quantas dentro/fora/sem deslacre, com barra); tempo médio e mediana deslacre -> registro; POR TURNO (T1/T2/T3: total, % do total, valor, no prazo/fora/sem deslacre e % no prazo); ONDE ACONTECE (local do dano com quantidade por turno e % no prazo; local detalhe; tipo da avaria); maiores atrasos (top 10 fora das 6h). O turno pode ser pelo REGISTRO (declaração, padrão) ou pelo FECHAMENTO (botão no topo do dashboard). % no prazo = dentro / (dentro + fora); 'sem deslacre' não entra na conta. Os cartões antigos de turno foram trocados pelo dashboard. Arquivo novo: avdash.js. Testado no navegador com dados de teste e chrome simulado; busca real no JMS não testada.
+v2.32.0 (avarias): o sistema agora indica se o registro (declaração) da avaria foi feito dentro de 6 h a partir do DESLACRE da viagem para o CGE. Para cada ticket: remessa -> bipe de carregamento p/ o CGE (ID da viagem) -> viagem -> deslacre no CGE. Situações: 'Dentro das 6h', 'Fora das 6h', 'Sem deslacre' (remessa sem viagem para o CGE ou viagem sem deslacre) e 'Erro na consulta'. Tela: colunas ID da viagem, Deslacre, Deslacre → registro e Registro em até 6h (verde/vermelho/amarelo) + 3 cartões. Planilha: 4 colunas novas no fim da aba Avaria (cabeçalho verde, horas e situação por fórmula), 4 KPIs e um bloco com gráfico no Resumo. Comparação em minutos inteiros (exatamente 6h00 conta como dentro; declarar antes do deslacre também conta como dentro). Sem deslacre NÃO usa check-in como substituto. Falha na busca do deslacre não impede a geração. Testado em Node e recalculado no LibreOffice; busca no JMS real não testada.
+v2.31.0 (deslocamentos): planilha de deslocamentos simplificada. A 1ª aba agora é a 'Dash' (tema escuro) com só 3 quadrados: HC POR TURNO (células amarelas, onde se digita o HC), EFICIÊNCIA POR TURNO (volume do dia ÷ HC, mais a geral) e, à direita, ROTAS DO DIA (as mesmas informações da aba Dados: ID, rota, volume, chegada JMS, turno, dia operacional, situação e observação, ordenadas pela chegada). A aba 'Dashboard BI' e seus gráficos foram removidos; 'Dados' e 'Config Turno' continuam atrás (o HC da Config Turno agora vem da Dash). Rotas sem chegada planejada ficam só na aba Dados (aviso embaixo do quadro). Testado em Node e recalculado no LibreOffice; não testado na extensão.
+v2.30.0 (deslocamentos): removido o indicador 'Volume do dia (turnos)'/'Recebido Total' da aba Dados; fica só a PENDÊNCIA DE DESCARGA (Dados!E10, a descarregar) além de Previsto e Concluídos até agora.
+v2.30.0 (deslocamentos): 'Recebido Total (turnos)' era o volume do dia nos 3 turnos (descarregado + pendente), então foi renomeado para 'Volume do dia' e entrou a 'PENDÊNCIA DE DESCARGA' = volume do dia − descarregado (planilha: Dados!E13, cartão e gráfico; visão print: cartão).
+v2.30.0 (visão print): botão 'Visão print' no Recebimento abre um dashboard limpo dos deslocamentos por turno (cartões, tabela com HC digitável, volume, situação e eficiência por turno) para tirar print; HC fica salvo no navegador. A planilha de deslocamentos continua no botão 'Deslocamentos'. Layout conferido em Chrome com dados de teste; não testado na extensão.
+v2.30.0 (deslocamentos): 'Concluídos até agora' = volume das viagens DESCARREGADAS (concluídas) no momento em que a planilha é gerada (foto, sem NOW()); a aba Dados mostra 'Gerado em'.
+v2.30.0 (deslocamentos): a chegada da planilha de deslocamentos é SEMPRE a planejada no JMS (coluna CHEGADA JMS), não a real nem a previsão de movimentação; turno, dia operacional e Recebido até agora seguem esse horário.
+v2.30.0 (deslocamentos, atualização): 'Recebido até 14h00' virou 'Recebido até agora' (chegadas do dia operacional já ocorridas, pela hora do Excel via NOW()); acrescentados situação x turno, viagens por turno, % do recebido, total, eficiência pelo recebido e cartão Recebido Total, tudo por fórmula.
+v2.30.0 (deslocamentos): novo botão 'Deslocamentos' no Recebimento gera planilha À PARTE (Config Turno + Dados + Dashboard BI) com a lógica da planilha de deslocamentos: turno por minuto (T1 06:00-13:59, T2 14:00-21:59, T3 22:00-05:59, início editável), dia operacional = chegada - 6h, totais por turno, recebido até 14h, sem previsão e 4 gráficos. O HC (pessoas) é digitado na aba Config Turno (células amarelas) e calcula a eficiência (volume ÷ pessoas; vazio se HC = 0). Chegada usada: real se já chegou, senão previsão de movimentação, senão 'Sem sinal'. Conferido com recálculo no LibreOffice (turnos, dia operacional, totais e eficiência batem); não testado na extensão. Obs.: esses turnos diferem dos do painel (T1 até 14:00, T2 até 22:20).
+v2.30.0 (estimativa de carga): viagem sem carga informada no JMS passa a valer CARRETA 15.000 (Cavalo/Carreta) e TRUCK 8.500, em fonte ROXA (planilha do recebimento e painel, com ~ no número). Entra nos totais por turno/situação. Outros veículos (VUC etc.) seguem com *. Valores em EST_VOL (previsao/core.js). Testado em Node (planilha) e checagem de sintaxe do painel; painel não testado na extensão.
+v2.30.0 (coletor): conferido no JMS real em 24/11. Atrasadas de dia anterior (plano antes de hoje, sem chegada, que já saíram), chegadas hoje com plano de ontem ou de dia futuro (porChegada) e adiantadas em rota (plano até D+2) estão corretas: 1 atrasada real (DKGX26112300011), 1 chegada hoje com plano de ontem (JBGX26112300006), 3 adiantadas em rota (plano 25/11) e 2 fantasmas que nunca saíram ficam fora. Ajuste: viagem Concluída (estado 4) que chegou em dia anterior não volta a contar hoje (descPassada).
+v2.30.0 - Recebimento (Previsão): regra definida pelo usuário, igual à tela Consulta de Viagens do JMS. DESCARREGADO = status 'Concluído' no JMS (estado 4), mesmo com bipe correndo (o JMS marca no check-in; o painel avisa na checagem quando a descarga ainda corre, 'com diferença' se faltou bipe). Viagem NÃO concluída: DESCARREGANDO = já existe bipe de descarregamento (início do bipe); NO PATIO (AGUARDANDO) = check-in sem bipe de descarregamento. Rota secundária sem bipe usa o deslacre. Conferido no JMS real em 24/11 (ex.: BRE-CGE-0000-4 aparece Concluído com 13.724 bipes de 17.100). Coletor passa a trazer unloadStart. DESC_MODO_JMS=false em previsao/core.js volta à regra anterior (v2.29.3, com cuidado de progresso). Testado em Node; não testado na extensão.
+v2.29.3); se aparecer, avise.
+v2.29.3 - Recebimento (Previsão): nova regra de situação conferida com o JMS e com os bipes reais de 22 e 23/11. INDICADOR de descarga finalizada = 'hora de término do descarregamento (operação)' da parada do CGE (optUnloadEndTime, coluna que a tela de detalhe do JMS mostra): com ele a viagem é DESCARREGADA (com diferença se faltou bipe). 'Concluída' (estado 4) é só indício: o JMS marca no CHECK-IN (BRE-CGE-0000-4 ficou Concluída às 10:40 com 8 de 16.695 bipados), então só check-in NÃO é descarregado. Concluída + descarga feita (>= 90% do carregado bipado, ou parada há 90 min) = DESCARREGADO; descarga em andamento (deslacre + bipe) = DESCARREGANDO; só check-in, sem deslacre e sem bipe relevante = NO PATIO (AGUARDANDO). Viagem que o JMS não concluiu e já tem check-in + bipe após o deslacre = DESCARREGANDO. Rota secundária (sem dado de bipe) usa o deslacre. Quantidades (pacotes) seguem o mesmo status no painel e na planilha. NOVO: visão por viagem da carga em saca (pedidos dentro de sacas com ID BR…, = pedidos − batida) e da carga batida (pedidos soltos, sem saca; campo scanWaybillSingleNum do JMS), além das sacas (lotes BR), no painel (colunas e detalhe), nos totais por turno e na planilha (aba Viagens e resumo). Conferido em Node com 12 casos reais (todos OK) e contra os bipes individuais do JMS; não testado dentro da extensão. Constante DESC_USAR_ESTADO_JMS=false volta à regra antiga só por bipe. Limite conhecido: a lista agregada de bipes atrasa e o unloadEnd pode errar (FRAN-CGE-0500-1); uma viagem pode ser finalizada pela operação com bipe ainda correndo (S10-CGE-0600-1, 23/11 18:26: 45% bipado e 1.323 bipes nos últimos 30 min): pelo JMS ela é descarregada (aparece 'com diferença').
+v2.29.2 - Recebimento: descarga com pelo menos 90% bipado e sem bipe novo há 30 min passa a DESCARREGADO (com diferença); antes só concluía com 90 min parado ou até 1% faltando. Constantes DESC_RAPIDO_MIN/DESC_RAPIDO_PCT em previsao/core.js. Pedido do usuário após ver viagens paradas já terminadas; conferido com os números reais de 22/11 18:55 em Node, não na extensão.
+v2.29.1 - Recebimento: o 'fim de descarga' que o JMS informa na viagem (unloadEndTime da parada do CGE) agora vale como último bipe quando for mais novo que a lista de bipes. Caso real FEC-CGE-0235-1 (22/11): lista parava 15:39, JMS tinha 18:27, e o painel dava a viagem como concluída; ela ainda descarregava. Conferido em 10 viagens: as outras coincidem. Às 18:48 só VDC-CGE-0800-1 (21/11, 66 de 70) estava concluída. Testado em Node com dados simulados e no JMS pelo navegador; não testado dentro da extensão. Novo SISTEMA_E_DEPURACAO.md com o funcionamento do sistema e o roteiro de depuração.
+v2.29.0 - Plano de docas e janelas (planilha DOCAS E ROTAS/CONFIG/SAMOEL de 22/11, arquivo plano-docas.js com 294 segmentos): (1) Saída de veículos: planilha 'Viagens (detalhe)' ganha janelas do plano (H exped), docas, segmentos no plano e 'Saída x janela do plano' (±30 min); (2) Expedição (D-2): planilha detalhada ganha 2º segmento, base, antecessor, tipo de linha, doca, esteira, horário de expedição, gestor, própria/franquia, origem, rota atual e 'Segmento no plano?' (NÃO CADASTRADO quando falta); a coluna de segmento só vem na origem Relatório de varredura. Testado só com dados simulados (Node + ExcelJS), não dentro da extensão. O plano é uma foto da planilha: para atualizar, mande a planilha nova.
+v2.28.2 - Validado com 11 viagens de 22/11 no JMS real: sem deslacre registrado, só conta como descarregando se já houver 50% do carregado bipado (GRU-CGE-0000-2 tinha 70 de 22.178 bipes soltos e estava no pátio). Aguardando: veículo que chegou e ainda não tem bipe de descarga (mesmo deslacrado) passa a ser NO PATIO (AGUARDANDO), não mais DESCARREGANDO; só conta como descarregando com bipe real (sem dado de bipe no JMS continua valendo o deslacre). Planilha do módulo de recebimento (Planilha1): agora separa DESCARREGADO, DESCARREGANDO e NO PATIO (AGUARDANDO = check-in feito, sem deslacre e sem bipe de descarga). Antes quem estava no pátio caía em T1/T2/T3 pelo turno planejado. Entra na tabela, no resumo por situação, no total e na legenda. Testado só com dados sintéticos (Node + ExcelJS); não testado dentro da extensão com o JMS real.
+v2.28.1 - Sem bipe na expedição (origem Relatório de Varredura): agora varre de 1 a 7 dias para trás (padrão 3), junta sem repetir e avisa quando um dia vem vazio (o JMS só fecha o relatório no dia seguinte; hoje vem vazio). Medido no JMS real: 20/11 trouxe 6.795 linhas, 26% sem bipe de carregamento, descarregadas até 5 dias antes do dia consultado. Não testado ponta a ponta dentro da extensão.
+v2.24.4 — Corrigido o mapa cinza ao lado: ele agora reajusta o tamanho sozinho quando o painel lateral some ou aparece.
+v2.24.3 — Cards de indicadores preenchem a linha toda, sem espaço vazio.
+v2.24.2 — Cards de indicadores da Operação centralizados (a última linha fica no meio).
+v2.24.1 — Rastreio Techis aparece aos poucos: antes o mapa só atualizava quando TODAS as consultas terminavam (a Techis leva 3 a 5 s por viagem), então no começo aparecia 1 veículo ('rastreio 1/15'). Agora as consultas rodam 8 em paralelo, os em trânsito vão primeiro e o mapa se atualiza a cada 3 respostas.
+v2.24.0 — Recebimento mais limpo: os cards 'Ainda na origem' e 'Em trânsito' foram unificados no card PENDENTES (mostra origem, trânsito e pátio dentro dele); 'Ritmo de chegada' removido (inclusive da planilha); 'Próxima chegada' agora é quem está mais perto do destino pela posição do caminhão (Techis), e sem sinal vale a previsão; saíram 'Visão da frota' e 'Próximas a chegar' ao lado do mapa, 'Próximas chegadas' abaixo do mapa, 'Atenção agora' e 'Atividade ao vivo'. O mapa ocupa a largura toda e o painel lateral só aparece ao selecionar uma viagem.
+v2.23.0 — Falha operacional COMPLETA, com foco no CHECK-IN. Na aba 'Falha operacional' do painel (e na página própria do Hub) há agora a busca por DATA ou PERÍODO (Hoje, Ontem, 7 dias, 14 dias ou De/Até, até 14 dias), a leitura automática do que foi encontrado, gráficos (falhas por dia, gravidade, tipo, check-ins por classe e por hora, mapa dia x hora), ofensores (operadores de check-in, motoristas, bases de origem, transportadoras), lista de check-ins suspeitos com nota de 0 a 100 e os motivos, e o botão 'Exportar planilha do módulo'. A planilha traz: Resumo (KPIs, leitura automática e 11 gráficos), Dia a dia (escolha a data na célula amarela), Check-in (todos, com nota, classe, velocidade implícita, % do plano, quem registrou, celular e canal), Ofensores pessoas, Ofensores bases/transportadoras, Dia x hora, Falhas e Método e regras. Limites calibrados com 169 viagens reais: acima de 80 km/h implícitos = suspeito, nenhuma viagem normal passou de 72 km/h. Não testado: leitura do JMS real dentro da extensão (só demonstração e dados sintéticos).
+v2.18.2 — Planilha da Previsão: rotas secundárias (SRTR) segregadas. Planilha1 mantém o modelo original só com as linhas principais; nova aba 'Secundárias' com o detalhe completo; aba 'Viagens' ganha a coluna 'Linha' (Principal/Secundária); 'Resumo' separa viagens principais x secundárias.
+v2.21.4 — Sem bipe na expedição: (1) a planilha detalhada passa a trazer os DOIS modos de análise juntos: pela viagem de saída (carga, lacre, saída, quem fez, conclusão) e pelo último bipe no CGE (quem, tipo, hora, turno), com o cruzamento entre os dois (último bipe antes/dentro/depois da viagem; mesma pessoa ou não) e gráficos de cada um; (2) correção de travamento: a consulta da linha do tempo das viagens e a das sacas agora têm limite de tempo e param se só falham, o painel mostra o andamento e registra a causa; a planilha sai mesmo se essas consultas falharem.
+v2.21.3 — Sem bipe na expedição: ao terminar de gerar (D-2, varredura ou lista colada) o painel já baixa sozinho a planilha detalhada com gráficos (turnos, conclusão por viagem de saída, responsáveis, por viagem). O botão 'Exportar detalhado com gráficos' continua para baixar de novo.
+v2.21.2 — Sem bipe na expedição: nova coluna 'Conclusão' em texto direto (ex.: SAIU na viagem X às hh:mm, lacrada por Y, dentro da saca Z, mas a remessa não foi bipada: esquecimento de bipe de carregamento). Aparece na tabela e na planilha.
+v2.21.1 — Sem bipe na expedição: nas origens D-2 e Relatório de varredura a tela agora também roda a análise por viagem de saída logo após gerar (antes só rodava ao exportar). A tabela passa a mostrar viagem usada, vínculo, carga, lacre, saída, quem lacrou/bateu ponto/carregou e a janela da remessa; os indicadores deixam de usar o colaborador de descarga.
+v2.21.0 — Sem bipe na expedição, em todas as origens (D-2, relatório de varredura e lista colada): a análise agora parte da VIAGEM DE SAÍDA, não do último bipe. Para cada remessa o painel acha a viagem em que ela saiu (confirmada pela saca) ou deveria ter saído (hipótese: 1ª viagem ao mesmo destino após o ensacamento) e traz do JMS a linha do tempo da viagem: carga início/fim, lacre, saída planejada e real, quem lacrou, quem bateu o ponto de saída e quem carregou. Depois cruza a hora em que a remessa ficou pronta com a janela da viagem (pronta ANTES da carga, DURANTE ou DEPOIS do lacre). O "Responsável provável" deixou de ser o último a bipar: é quem carregou a saca (confirmado), a equipe da viagem (hipótese) ou, se ficou pronta depois do lacre, quem ensacou. Sem viagem identificada, não se aponta ninguém. Planilha: novas colunas e gráficos por vínculo, janela, viagem, lacre e ponto de saída; abas Responsáveis e Por viagem de saída refeitas.
+v2.18.1 — Previsão de recebimento inclui as ROTAS SECUNDÁRIAS (tarefas SRTR… de Coleta que terminam no CGE), lidas da tela 'Consulta de Viagens Secundárias'. Validado no JMS real: SRTR22607169991 e SRTR22607170740 entram. Sem volume de pacotes (o JMS não informa para essas tarefas).
+v2.18.0 — Previsão de recebimento: critério da matriz (chegada planejada OU real no dia; quem chegou hoje com plano de ontem passa a contar) e busca de 30 dias para viagens criadas há semanas. Validado contra o JMS real (ver observações). Rotas secundárias (SRTR) ainda fora.
+
+v2.14.1 — Falta de bipe no recebimento (FBR): a busca direta do JMS (milhares de remessas) travava na etapa de bipagens. Agora, para listas grandes (>300), consulta só os bipes de carregamento (~5x menos páginas, validado no JMS real) e mostra a página em andamento.
+
+PAINEL CGE (J&T) - extensão para Chrome/Edge
+
+INSTALAR
+1. Extraia esta pasta (PainelCGE) em um local fixo.
+2. Abra chrome://extensions, ative "Modo do desenvolvedor" e clique em "Carregar sem compactação". Escolha a pasta PainelCGE.
+3. Fixe o ícone da extensão na barra, se quiser.
+
+USAR
+1. Entre no JMS (https://jmsbr.jtjms-br.com) e navegue em qualquer tela. A extensão captura o token sozinha.
+2. Clique no ícone "Painel CGE". Abre uma aba com o painel (o token aparece como "capturado").
+3. Cole os números das remessas e clique em "Gerar relatório".
+4. Veja as abas Relatório / Por viagem / Por colaborador na tela e clique em "Exportar FBR (modelo)".
+
+PLANILHA FBR (modelo FBR_0511.xlsx)
+O botão "Exportar FBR (modelo)" gera FBR_ddmm.xlsx com as mesmas 3 abas do modelo:
+ - TDG: duas tabelas dinâmicas reais (Turno > ID Origem p/ CGE, e Turno com Qtd.) + gráfico de colunas.
+ - Resultado: colunas A:AG, cabeçalho vermelho, filtro, linha congelada e a fórmula de Turno (T1 06-14, T2 14-22, T3 22-06) na coluna AG.
+ - Por colaborador: bipagens de descarregamento por colaborador.
+Colunas A:T: se você carregar a base FBR (.xlsx) no painel, elas são mantidas como estão e a extensão preenche U:AG (e H:K se houver bipe de descarga).
+Sem base, só os números: preenche A, B, D–G, L–N (bipe de carregamento do CGE) e U:AG; as demais ficam em branco.
+O botão "Excel detalhado" gera a planilha completa do painel (com turno, descarga por remessa etc.).
+
+Se o JMS recusar o token: recarregue (F5) a aba do JMS, clique em "Atualizar" no painel e tente de novo.
+
+O QUE O RELATÓRIO TRAZ (1 linha por remessa)
+ID de origem p/ CGE, classificação (Troncal / Coleta-Devolução / Outros / Sem Informação), base e operador do carregamento na origem,
+data/hora do carregamento, linha da viagem, placa, chegada no CGE, deslacre, fim da descarga, e quem bipou o descarregamento no CGE
+(com hora). Para cada data/hora há o TURNO correspondente. O Excel tem ainda as abas: Resumo por viagem, Por colaborador e Detalhe descarga.
+
+TURNOS (em Configurações): padrão Turno 1 = 06:00, Turno 2 = 14:00, Turno 3 = 22:00 (vai até 05:59; a madrugada pertence ao turno do dia anterior).
+Ajuste nomes e horários conforme a operação do CGE.
+
+SEGURANÇA
+O token fica só na memória do navegador (some ao fechá-lo) e só é enviado a gw.jtjms-br.com. Não compartilhe a pasta com o token aberto nem o token com ninguém.
+
+------------------------------------------------------------
+MÓDULO NOVO: SEM BIPE NA EXPEDIÇÃO (D-2)  ·  versão 1.1.0
+Página própria (exp.html), independente do FBR. Acesso: link "Sem bipe na expedição →" no topo do painel.
+1. Confira o dia de referência (padrão: ontem) e a data-alvo D-2 (referência - 2 dias). Digite "Pedidos recebidos" (usado no %).
+2. Clique em "Gerar sem bipe expedição". Não precisa colar remessas: o módulo baixa o Monitoramento de movimentação em
+   tempo real (todos os pedidos sem movimentação, 1000 por página) usando o token capturado.
+   Se a extensão ainda não viu os cabeçalhos dessa tela, ela abre/usa a tela de Monitoramento e aciona Detalhes > Consultar sozinha.
+3. Regra do gestor: fica o que tem DATA do último bipe = data-alvo (D-2), exceto os pacotes problemáticos
+   "Ausência do destinatário", "Envio errado" e "Insucesso na devolução ao cliente ou PA".
+4. "Exportar planilha": aba "N bip. Expedição" no formato do gestor (colunas A:AA; Data/Hora/Turno em fórmula; resumo por turno em AC:AE,
+   Pedidos recebidos em AD12, % em AD14; tabelas por Base de entrega e por Aging). Turnos da planilha: T1 06-14h, T2 14-22h, T3 22-06h.
+O módulo do FBR (recebimento) não foi alterado.
+
+== v1.2.0 ==
+- Recebimento: botão "Buscar no JMS" / "Buscar e gerar" puxa direto do relatório de Varredura Perdida
+  (centro = código do CGE nas configurações) os não bipados no recebimento da data-alvo, sem colar remessas.
+  Regra: sem hora de descarga e com hora de carregamento. Descarregados sem carregamento ficam de fora.
+- Visual corporativo novo (menu lateral, barra de status, tabela única). Módulos independentes.
+- Após atualizar: chrome://extensions > recarregar a extensão.
+
+== v1.3.0 ==
+- Expedição: botão "Exportar detalhado com gráficos". Para cada remessa sem bipe, busca o histórico de bipes no JMS
+  (lote esperado x lote do último bipe, operadores, carregamento na origem, viagem/linha/placa, chegada e deslacre no CGE,
+  descarga) e gera uma planilha com 3 abas: Resumo (tabelas por fórmula + 11 gráficos), Detalhado e Histórico de bipes.
+- As tabelas do Resumo são fórmulas (COUNTIFS) sobre a aba Detalhado, não tabelas dinâmicas nativas do Excel.
+- "Pedidos recebidos" (célula amarela do Resumo) calcula o percentual.
+
+== v1.4.0 ==
+- Expedição segue exatamente a tabela do gestor: Qtd = contagem de remessas; "%" = participação do turno na SOMA dos números
+  das remessas (é como a tabela dinâmica dele está configurada); coluna "% por qtd" ao lado mostra a participação pela contagem.
+  Conferido com a base dele: 09/11 = 255 / 1.069 / 2.257 = 3.581, com 7,30% / 29,71% / 62,99%.
+- Os cartões de turno na tela mostram o mesmo % do gestor.
+- Atenção: a lista "sem movimentação" muda conforme o horário da extração (só entram remessas paradas há mais de 24 h);
+  para comparar com o gestor, extraia no mesmo ponto do dia.
+
+== v1.5.0 ==
+- Novo módulo Avarias (avaria.html): baixa do Relatório de Taxa de Avaria os tickets do período (data de fechamento)
+  e o resumo diário (qtd processada e taxa por milhão), e exporta uma planilha com:
+  * Resumo: KPIs (tickets, valor, valor médio, taxa, prazo médio, acumulado do mês), tabelas por fórmula e 17 gráficos
+    (turno, local da avaria, tipo, especificação, regional, origem, base remetente, empresa, cliente, origem do pedido,
+    tipo de produto, fonte, faixa de valor, prazo até fechar, taxa por dia, tickets por dia) e top 10 de maiores valores;
+  * Avaria: mesmas colunas e fórmulas da aba do gestor (Coluna1 e Turno2), mais data de fechamento e dias até fechar;
+  * Taxa diária: dados do JMS por dia com a taxa recalculada por fórmula.
+- Na tabela por turno, "% (gestor)" segue a tabela dinâmica dele (soma dos números das remessas) e "% por qtd" é pela contagem.
+
+== v1.6.0 ==
+- Novo módulo Registro inteligente (registro.html): cole ou bipe remessas e veja se foram recebidas no SC, o ID da viagem,
+  deslacre, check-in e quanto falta do prazo de 6 h para registrar avaria. A base do prazo segue a ordem do site de referência:
+  deslacre, depois check-in, depois bipe de recebimento. Com "Consultar sozinho ao bipar" ligado, a consulta sai sozinha
+  ao terminar de bipar. Usa as mesmas consultas do JMS e o mesmo token capturado; nada é enviado a servidor de terceiros.
+- Novo atalho Radar (radar.html): abre o site Radar Expedido Não Chegou. Ele usa base e login próprios (não é o JMS),
+  então a extensão só abre o site.
+- Não implementados: Análises, Expedido mas não chegou (N29a) e Minha responsabilidade, que usam telas do JMS ainda não mapeadas aqui.
+- Não testado no JMS real: nomes dos tipos de bipe de chegada ("chegada"/"descarga") no histórico do SC.
+
+== v1.7.0 ==
+- Novo módulo Extravios (extravio.html): baixa do Relatório de Taxa de Extravio as ordens do período (detalhe) e o resumo
+  diário (qtd processada, pedidos extraviados e taxa por milhão) e exporta uma planilha com Resumo (KPIs, tabelas por fórmula
+  e gráficos por turno, tipo, fonte, unidade que criou, origem do pedido, tipo de produto, base responsável, faixa de valor e
+  prazo), aba Extravio (uma linha por ordem, com turno e prazo por fórmula) e aba Taxa diária.
+- Taxa por milhão = pedidos extraviados ÷ qtd processada × 1.000.000. Os pedidos extraviados podem ser fracionados quando mais
+  de uma unidade responde (coluna "Parcela de responsabilidade"): ex. 2 unidades = 0,50 cada.
+- Endpoints usados (capturados no site): missingStatisticsReport/detailPage e missingStatisticsReport/page.
+- Não testado no JMS real: tamanho de página 1000 nesses endpoints e o clique automático em Consultar para aprender os cabeçalhos.
+
+== v1.8.0 ==
+- Novo módulo SemMov (semmov.html), trazido da extensão "SemMov JMS": baixa o Monitoramento de movimentação (todos os pedidos)
+  e o Report Consolidado (NF, valor, cliente, peso, frete), cruza pelo número do pedido e gera SemMov_AAAAMMDD_HHMM.xlsx com
+  BASE, NF, SEMMOV (fórmulas XLOOKUP) e Dashboard com gráficos e a tabela por turno. Usa o token e os cabeçalhos que o painel
+  já captura; o gerador da planilha é o mesmo da extensão original (semmovbuild.js).
+  * As fórmulas XLOOKUP exigem Excel 2021 ou Microsoft 365 (o LibreOffice mostra #NAME?).
+  * O Report é consultado em lotes de até 5.000 pedidos.
+- Novo módulo Token (token.html), trazido da extensão "Token JMS": mostra o token da sessão capturado, com botão Copiar.
+  O token é como uma senha: não envie a ninguém.
+- Não testado no JMS real: a captura automática dos cabeçalhos do Report Consolidado (tela MergeBill) e o tamanho de página 1000 nele.
+
+== v2.0.0 · Hub CGE ==
+- A extensão virou um hub: o ícone abre hub.html (Início) com todos os módulos e o estado da sessão do JMS. O menu à esquerda é o mesmo em todas as páginas.
+- Módulos: Recebimento (FBR), Expedição (D-2), Expedido não chegou (N29a), Registro inteligente, SemMov, Previsão de descarga,
+  Avarias, Extravios, Radar (site externo), Consulta NF-e e Token.
+- Novo: Expedido, não chegou (naochegou.html). Cole as remessas ou carregue um .xlsx/.csv do carregamento da origem; a extensão confere o
+  histórico de bipes e separa "Expedido, mas não chegou", "Chegou", "Descartar (bipado depois em outro local)" e "Sem carregamento para o SC".
+  Gera lotes N29a de até 500 remessas (aqui só com a coluna do número; confira o modelo de importação do JMS).
+- Novo: Consulta NF-e (nfe.html), trazido da extensão "Consulta NF-e Rápida": chave de 44 caracteres -> emitente, destinatário, itens, valores,
+  DANFE em PDF e XML. Só NF-e modelo 55 do mês corrente (e do anterior até o dia 14); "Enviar XML" cobre o resto. Fala só com consultadanfe.com.
+  "Detectar no JMS" procura chaves nas telas do JMS abertas. Menu do botão direito: selecione a chave > Consultar NF-e.
+- Novo: Previsão de descarga (pasta previsao/), trazida da extensão "Previsão de Descarregamento - JMS" v2.0.0, sem alterações no painel.
+  Ele lê a sessão da aba do JMS aberta e pode usar Techis, Mapbox e Feishu (configurados nos arquivos dash-util.js, techis.js e dash-feishu.js).
+- Não testado no JMS real: Registro inteligente, Expedido não chegou (nomes dos tipos de bipe), SemMov (cabeçalhos do Report), Extravios, e a Previsão (usa o JMS ao vivo).
+
+v2.0.1
+- Corrigido o layout: menu lateral com rolagem e fundo escuro em toda a altura; páginas soltas (Início, Token, NF-e, Previsão) usam a largura inteira.
+- Menu agrupado (Operação, Qualidade, Ferramentas), igual em todas as páginas.
+- "Expedido, não chegou" agora abre o Radar dentro da extensão (iframe). A extensão remove X-Frame-Options/CSP só dessa origem via declarativeNetRequest. O login do Radar é o do próprio site. Não validado no Chrome real.
+- Removido o módulo antigo de N29a por planilha (naochegou) e o atalho Radar separado.
+
+v2.0.2
+- Previsão de descarga agora abre dentro da moldura do hub (menu sempre visível); o painel original roda em iframe da própria extensão.
+- Barras de ferramentas e botões de período quebram linha em vez de cortar; Consulta NF-e usa o tema do hub.
+
+v2.0.3
+- Radar: o site usa login Supabase próprio e guarda a sessão no navegador; num iframe a sessão pode não persistir. Aviso na página e botão "Abrir em aba".
+
+v2.0.4
+- Token na barra lateral agora funciona em todas as páginas (antes ficava "…" na Previsão, Radar etc.). "Atualizar" sem token recarrega a aba do JMS para capturar; ao instalar/atualizar a extensão as abas do JMS abertas são recarregadas uma vez.
+- Captura do token em qualquer host *.jtjms-br.com (antes só gw.jtjms-br.com).
+- Previsão embutida usa tema claro e sem o botão "← Hub" duplicado (script movido para arquivo, por causa da CSP).
+
+v2.0.5
+- Previsão de descarga redesenhada no padrão do hub (tema claro, vermelho J&T, barra de ferramentas plana, mesmos botões e bordas). A lógica e os dados são os mesmos.
+- Início sem o cartão branco extra.
+
+v2.0.6
+- Registro inteligente: botão "Site original" abre o site original dentro da extensão (iframe) e volta para a versão da extensão; "Abrir em aba" como alternativa.
+
+v2.0.7
+- Registro inteligente abre o site original (registro-inteligente.vercel.app) na moldura por padrão; o botão "Versão da extensão" alterna para o módulo nativo.
+
+v2.0.8
+- Removidas as faixas brancas do topo e da barra de status em todas as páginas; nas páginas embutidas o cabeçalho ficou compacto.
+
+v2.0.9
+- Páginas embutidas (Registro inteligente, Radar, Previsão) sem a barra de cabeçalho: o site ocupa a moldura inteira.
+
+v2.1.0
+- Removido o cabeçalho (faixa de título) de todas as páginas; o módulo ativo já aparece no menu lateral.
+
+v2.2.0
+- Novo módulo Sorter (Sorter Monitor): contagem, induções, saídas, rejeitos, relatório, mapa, equipamentos, produtividade, histórico, alertas e sistema, dentro da moldura do hub (pasta sorter/). Acesso ao sorter em http://10.1.164.9 (ajustável nas configurações do módulo).
+- Alertas do Chrome do sorter (falha ao abrir lote, equipamento) rodam no mesmo service worker do hub (agora módulo). O selo de % de rejeito no ícone não foi mantido, para não competir com o hub.
+- Permissões novas: alarms, notifications e hosts do sorter/webhooks.
+
+v2.3.0
+- App desktop (PainelCGE.exe, pasta desktop/): o hub inteiro numa janela própria, sincronizado em tempo real com a extensão (token, credenciais, ajustes, histórico) por uma ponte local 127.0.0.1:38765. Consultas ao JMS saem pela aba do JMS no Chrome; alertas do sorter disparam no Windows mesmo com o Chrome fechado.
+- ID da extensão fixado (manifest "key"): dfkgoileejbohakmbhjgkpldajbhbbmp. Ao trocar para esta versão, remova a extensão antiga e carregue a nova pasta; ajustes salvos na extensão antiga (ex.: Techis) precisam ser preenchidos de novo uma vez.
+- Indicador de sincronização na barra lateral.
+
+v2.4.0
+- App desktop independente do Chrome: janela do JMS própria (login uma vez), captura de token e consultas pelo app; Consulta NF-e e alertas rodam no app. Extensão passa a ser opcional (sincronização). Instalador PainelCGE-Setup-2.4.0.exe.
+
+v2.14.0
+- Novo módulo "Atraso SC→SC" (scsc.html): lê o relatório "Taxa de expedição no prazo SC->SC (Novo)" e explica cada remessa fora do prazo
+  (causa, janela perdida, veículo de chegada e de saída, turno, justificativa) com planilha completa.
+- Previsão de recebimento: viagens planejadas para dias anteriores que ainda não chegaram entram no dia alvo ("atrasada de dia anterior").
+- Feishu (Previsão): nova mensagem de texto "STATUS DOS VEÍCULOS" (finalizado, recebendo, atrasado, aguardando, viajando, planejado, carregando, programado, volumetria).
+- Veículo a veículo (Saída): busca refinada (campo:valor, -excluir, "frase"), destaque do que casou e visual das linhas.
+- Planilhas de Saída/Prazo/Sem bipe no mesmo padrão visual do Recebimento.
+
+v2.14.2 - FBR: Turno pelo Deslacre CGE; se vazio usa Fim Descarga, Chegada CGE (ou bipe do app) ou bipe de descarga; viagem ainda sem chegada aparece como "Em transito (sem chegada)" em vez de "Sem informacao".
+
+v2.15.0 - Recebimento (FBR): campo "Colar token" no menu; ao colar o authToken (Enter ou colar) o sistema aceita e inicia sozinho se as remessas ja estiverem coladas. Com token colado a consulta sai direto, sem precisar da aba do JMS aberta.
+
+v2.16.0 - FBR cruza por horario: quando o ID de carregamento termina num hub (ex.: SN RAO -> MG CHV), busca as viagens hub -> CGE e acha a que trouxe a remessa (saiu do hub depois da chegada e chegou ao CGE antes da expedicao). Preenche Deslacre/Chegada/Fim descarga/Linha/Placa/Turno e adiciona colunas AH:AK (Cruzamento, Hub, ID Viagem CGE cruzada, Observacao). "Ficou para tras" quando nao ha viagem possivel. Busca tambem os trechos que antes eram descartados.
+
+v2.16.1 - Corrige "tudo Sem informação": a configuração "Base destino" podia ficar gravada com um endereço (autofill do Chrome, ex.: http://10.1.164.9) e nenhuma remessa casava com o CGE. Agora o valor é validado (volta a "MG CGE" se inválido) e os campos têm autocomplete desligado.
+
+v2.17.0 - Expedição (D-2): nova origem "Remessas específicas (colar a lista)". Cole as remessas (ou carregue um .txt/.csv) e o painel busca direto no JMS o histórico de cada uma, sem usar o relatório de varredura: mostra deslacre, viagem de chegada, saca, quem bipou a saca, quem carregou, viagem/placa de saída e se ficou sem bipe na expedição. "Exportar detalhado com gráficos" gera a planilha completa dessas remessas.
+
+v2.19.0 - Sincronização acompanha mudanças do JMS
+- A cada coleta o Hub compara com a anterior e registra em "Atividade ao vivo": veículo atribuído, placa trocada, saída/chegada registrada, chegada planejada alterada, viagem nova e viagem que saiu da previsão (principais e secundárias).
+- Ao detectar mudança, o rastreio Techis é consultado na hora (sem esperar o ciclo de 60 s).
+- Secundárias (SRTR) entram no rastreio assim que ganham placa ou saída; antes disso aparecem como "sem rastreio" (sem alerta falso).
+- Não testado com JMS/Techis reais: o rastreio de SRTR depende de a Techis conhecer o número da tarefa.
+
+v2.19.1 - Planilha: rastreio das secundárias
+- Aba "Secundárias" ganhou: Rastreio (Com sinal / Sinal antigo / Não achada na Techis / Sem rastreio), Onde está, Km restantes, Fonte do km, Velocidade, Último sinal, Sinal há (min) e Placa (Techis).
+- Os dados saem do último rastreio feito na tela; se o painel ainda não consultou a Techis, a coluna mostra "Não consultado".
+
+v2.19.2 - Coleta mais rápida
+- Páginas da lista do JMS (janela curta, varredura de 30 dias e secundárias) agora são buscadas 4 por vez, e os detalhes por viagem com 10 em paralelo. Medido no JMS real: varredura de 30 dias de ~5,2 s para ~2,2 s.
+
+v2.19.3 - Viagens fantasma fora da contagem
+- Atrasada de dia anterior que nunca saiu (sem saída real e sem lacre, saída planejada em dia anterior) não entra mais. Ex.: DKGX26110700134. Fica em stats.fantasmas.
+
+v2.20.0 - Chegada em CGE vista pela Techis
+- Gaveta da viagem > Rastreio: nova seção "Chegada em CGE (Techis)" com o horário do 1º ponto da trilha dentro de 2 km da base e se o veículo está na base agora.
+- Depende de a trilha da Techis trazer horário em cada ponto; se não trouxer, a seção avisa. Não testado com a Techis real.
+- Aba "Dados brutos" já mostra a resposta completa da Techis para a viagem.
+
+v2.22.0 - FALHA OPERACIONAL (recebimento): detecta no ato falhas na linha do tempo da viagem que chega ao CGE.
+- Painel de Previsão: nova aba "Falha operacional" (KPIs por gravidade, filtros por tipo, tabela com quem registrou, ranking por tipo/motorista/origem). A planilha do painel ganhou as abas "Falha operacional" e "Falha operacional · resumo".
+- Nova página "Falha operacional" no Hub (falha.html): escolha o período (até 14 dias), clique em Analisar e a planilha baixa sozinha. Abas: "Dia a dia" (célula amarela com a data: escolha o dia e a lista muda), "Resumo por dia", "Falhas" (tudo, com filtro) e "Regras".
+- Regras: check-in antes da saída, antes do lacre, percurso impossível (>= 30 km), check-in longe do CGE (GPS, só painel/bot), descarga antes da chegada/saída, descarga logo após a carga, deslacre antes da chegada, lacre depois da saída, sem deslacre, sem descarga, descarga pendente, saída duplicada, mesmo celular em saída e chegada com nomes diferentes, sem placa/motorista.
+- Calibrado com 169 viagens reais do CGE (06 a 17/11): "descarga antes da chegada" e "descarga pendente" aparecem em metade das viagens; por isso o Bot não manda essas ao Feishu viagem a viagem (ficam no painel, na planilha e no resumo diário).
+- Não testado: a página falha.html com o JMS real dentro da extensão (testada com viagens simuladas); a coleta real foi validada separadamente no JMS aberto no Chrome.
+
+v2.25.0 — Novo módulo "Gerador ENC" (enc.html, enc.js, enc-xlsx.js), menu Qualidade, ao lado do Radar.
+- Lista as viagens do período (saída planejada, base CGE 53102) pela mesma chamada da tela Consulta de Viagens do JMS.
+- Para cada viagem lê o "carregado mas não descarregado" (trackingDeatil/loading/scan/list) e baixa os IDs
+  (trackingDeatil/loading/scan/page, from=1, uma página grande: páginas pequenas repetem IDs). Viagens SRTR (linha secundária)
+  usam tmsBranchTrackingDetail/loading/scan/page e entram pelo campo "Viagens específicas".
+- Gera .xlsx no formato do gerador de bases (aba BASE, Transit / N00 / N29a / causa), 5.000 IDs por arquivo, .zip se houver mais de um. Só leitura no JMS.
+- Conferência na tela: "Carregado, não descarregado (tela)" x "IDs baixados". Diferença pequena é sinalizada (ex.: JBGX26112000036: tela 6.743, IDs únicos 6.725).
+
+
+v2.26.0 - Módulo Previsão de recebimento atualizado
+- Previsão real de chegada x CHEGADA JMS (planejada), no painel e na planilha; detecção de veículos adiantados (dias seguintes com previsão real de chegar no dia alvo).
+- Planilha1: colunas CHEGADA JMS, CHEGADA PREVISTA (MOVIMENTAÇÃO), TURNO PLANEJADO e TURNO PREVISTO; resumo por turno nas colunas L:N (planejado e previsto).
+- Nova aba "Previsão conforme movimentação": previsão da Techis ou, sem ela, km restantes ÷ velocidade (trilha ~60 min > velocidade atual > padrão 60 km/h).
+- Abas Viagens, Secundárias e Adiantados com Previsão real, Δ x JMS e situação.
+
+v2.27.0 - SemMov: report no Feishu
+- Nova seção "Report no Feishu" no SemMov: informe o link do webhook (e, se o bot exigir, a chave de assinatura e a palavra-chave), escolha o DIA ANALISADO e clique em "Enviar report agora". "Enviar teste" manda só uma mensagem de texto.
+- O cartão traz total, 1 dia x 2+ dias, tipo da última operação, alerta de lote (dia com maior concentração), gráficos, detalhe por turno e motivos registrados. Dia anterior ao de hoje = aproximação feita a partir da consulta atual do JMS (o JMS só mostra o estado de agora).
+- Se já houve consulta nesta tela, o envio reaproveita; marque "Consultar o JMS de novo antes de enviar" para atualizar. O envio não precisa do Report Consolidado, então é mais rápido que gerar a planilha.
+- Link e chave ficam salvos só neste navegador (chrome.storage.local). Nada de webhook fixo no código.
+
+v2.27.1 - Sem bipe na expedição: correção do travamento ao gerar a planilha detalhada (varredura, D-2 e lista)
+- Causa: ao aplicar o padrão visual, o código recalculava o número de colunas da aba a cada célula (varre todas as linhas), o que tornava a montagem quadrática. Teste: 300 remessas e 6 mil bipes levavam 45 s; agora 0,3 s.
+- Abas muito grandes (Histórico de bipes) usam zebra por formatação condicional em vez de estilo célula a célula (menos tempo e memória).
+- A tela agora registra o volume e avisa quando a montagem pode demorar. Medido em Node com 3.000 remessas e 120 mil bipes: montagem 2,3 s + gravação do arquivo ~20 s (antes não terminava em 4 minutos).
+
+v2.28.0 - Previsão de recebimento: critério REAL de descarga (check-in, deslacre, início, descarregando, fim)
+- Problema: o JMS põe a viagem em "finalizada" (estado 4) no instante do check-in. A ferramenta usava isso para marcar "descarregado", mesmo com a descarga rodando por horas (ex.: DKGX26111900038 e DKGX26112000046).
+- Nova situação DESCARREGANDO (painel, tabela, cartões, mapa, Feishu e planilha). Ciclo: Check-in -> Deslacre -> Descarregando -> Descarregado.
+- Início da descarga = 1º bipe de descarga na base, nunca antes do deslacre (bipe anterior é antecipado e não conta). Quando o JMS só informa um 1º bipe anterior ao deslacre, o início fica = deslacre e aparece marcado como tal.
+- Falta descarregar = pedidos "só carregados" calculados pelo próprio JMS na perna final (carregados na parada anterior à base e sem bipe de descarga). % descarregado = (carregado - falta) / carregado.
+- DESCARREGADO = deslacre feito e (falta <= 1% do carregado OU nenhum bipe novo há 90 min). Se encerrou parando com pedidos faltando, fica DESCARREGADO COM DIFERENÇA e a falta continua contada como pendente. Fim da descarga = último bipe de descarga.
+- Só contam bipes de descarga da própria base (antes somava paradas intermediárias). Sem dado de bipe (ex.: rota secundária): deslacre há 3 h ou mais = descarregado, marcado "sem dado de bipe".
+- Check-in sem deslacre continua "No pátio" (antes virava "descarregado" por causa do estado 4).
+- Painel: novo card "Descarregando"; "Descarregado" passa a contar só a descarga real; colunas Check-in, Início descarga, Fim descarga e % descarregado na tabela (use "Padrão" no menu de colunas se não aparecerem); bloco "Descarga em CGE" no painel lateral e na gaveta do veículo.
+- Planilha: nova aba "Descarga" (check-in, deslacre, 1º bipe, início, último bipe, fim, espera, duração, carregado, descarregado, falta, % - com fórmulas); Planilha1 ganha a linha DESCARREGANDO no resumo (Total Geral na linha 8, Pendente na 11); Resumo com linhas de descarregando e diferença.
+- Limite conhecido: a lista do JMS dá só o primeiro e o último bipe de cada base, não bipe a bipe. Por isso o início real pode ser estimado pelo deslacre e o fim é o último bipe.
+
+SEM MOVIMENTAÇÃO · FLUXO AUTOMÁTICO E CATEGORIZAÇÃO (v2.36.0)
+- "Gerar planilha" e "Gerar tudo (automático)" fazem o mesmo: consultam o Monitoramento, verificam pacote a pacote (marcados > recebidos > expedidos por nós, até 12.000, lotes de 100 com pausa, cancelável) e baixam a planilha. O que já foi verificado entra mesmo se cancelar.
+- Categorias do "expedido, mas não chegou": A mandaram PARA o CGE e o CGE marcou; B o CGE mandou e outras bases marcaram; C envio de terceiros marcado por outra base; D o CGE mandou e o CGE marcou; E sem histórico. Sem verificação a classificação é provisória.
+- Planilha: Dash geral (conclusões automáticas, categorização, grupos, motivo, aging, base, cliente, onde parou), uma Dash por grupo, listas com coluna Categoria e aba BASE com todos os campos do Monitoramento. Paleta branca igual às demais.
+
+PALETA PADRONIZADA: planilhas de Falta de bipe na expedição e no recebimento (FBR) agora usam a paleta da Avaria (cabeçalho INK, Segoe UI, resumo em cinza-azulado, notas legíveis, gráfico no vermelho padrão).
+
+SAÍDA DE VEÍCULOS: agora capta também as rotas SECUNDÁRIAS que saem da base (Consulta de Viagens Secundárias) além das principais; coluna "Tipo de linha". A planilha abre com a aba "Planilha1" no estilo da Previsão de recebimento (Tabela1, título vermelho, resumo por turno por fórmula, pendente de saída, principal x secundária).
+SAÍDA DE VEÍCULOS: nova aba "Viagens (todos os campos)" com cada campo que o JMS devolve para as viagens principais e secundárias (nada se perde: campos novos do JMS entram sozinhos); selo "secundária" na lista de próximas saídas.
+SAÍDA DE VEÍCULOS (tela): lista "Veículo a veículo" traz principais e secundárias com selo de tipo de linha, filtro "só principais / só secundárias" com contagem e total de cada tipo no cabeçalho da lista.
+SAÍDA DE VEÍCULOS · TORRE DE CONTROLE (nova aba): quadro por fase (aguardando, carregando, lacradas, em rota, concluídas) com principais e secundárias, faixa de alertas e, para quem já saiu, posição/velocidade/km restante/chegada prevista pela Techis (login em Ajustes).
+TORRE DE CONTROLE: mapa (Leaflet local, tiles Mapbox) com um pino por veículo em rota (posição Techis): verde no plano, laranja parado, vermelho atrasado; P = principal, S = secundária; clique abre a viagem.
+TORRE DE CONTROLE (layout do recebimento): cards de indicador no topo, mapa à esquerda e lista compacta de veículos à direita (filtro por fase; clique centraliza no mapa), quadro por fase embaixo.
+TORRE: mapa em Mapbox (ruas e satélite).
+SAÍDA DE VEÍCULOS · PÁGINA INICIAL SIMPLES ("Saídas de hoje"): cards diretos, tabela rota/destino/QTD/previsão de saída/situação do carregamento (NÃO CARREGADO, CARREGANDO, CARREGADO · LACRADO, SAIU, CONCLUÍDA)/onde está, resumo por turno e quem está no pátio. O painel anterior continua em "Operação (detalhado)". Planilha1 com a mesma situação do carregamento e contagem por situação.
+PALETA: planilha do recebimento (Planilha1 e abas extras) e a do Sem Mov (geralzão com Dashboard de dias parados/turno/última movimentação, BASE, NF, SEMMOV) agora na paleta padronizada; o "Gerar planilha" do Sem Mov inclui o geralzão (cruzado com o Report) junto com a Dash por grupo.
+DESLOCAMENTOS (aba Dados): novas colunas K-M com STATUS DA VIAGEM (JMS: Planejado/Programado/Carregando/Em trânsito/Concluído), TIPO DE LINHA e CHEGADA REAL (JMS), para conferir cada ID com a Consulta de Viagens.
+
+DESLOCAMENTOS · DESCARREGADO IGUAL À PLANILHA1
+A "Pendência de descarga" agora é Previsto − Concluídos (mesma base da Planilha1, todas as viagens da lista). Antes usava só o volume do dia operacional, e viagens de outro dia já descarregadas faziam os números divergirem.
+
+SEM BIPE NA EXPEDIÇÃO · ÚLTIMA MOVIMENTAÇÃO REAL (v2.36.0)
+Cada remessa agora traz o ÚLTIMO BIPE do histórico completo do JMS (qualquer base): hora, quem, tipo e base. Dessa hora saem dia, turno (T1 06-14, T2 14-22, T3 22-06), hora cheia, tempo parado (horas e faixa) e a comparação com o horário do relatório. Sem histórico, usa o horário do relatório e marca a fonte. O Resumo ganhou: turno da última movimentação, dia x turno, dia, faixa de tempo parado, fonte, histórico x relatório, tipo/base/colaborador do último bipe. Cores na paleta padrão.
+Resumo (Dash) do Sem bipe na expedição enxuto: só por turno da última movimentação, por onde foi o último bipe (base) e por pessoa, com tabelas base x turno e pessoa x turno. As demais análises continuam em colunas da aba Detalhado.
+
+SAÍDA DE VEÍCULOS · PREVISÃO DE VOLUME POR VEÍCULO
+O JMS só informa o já bipado. Agora cada viagem tem volume previsto: real quando o carregamento terminou; no mínimo o já bipado quando está carregando; sem carga = mediana das viagens que já saíram hoje (mesma rota, senão mesmo destino, senão geral). Estimativas em ROXO (tela, Torre e Planilha1), como no recebimento; o QTD da Planilha1 e os totais usam a previsão.
+
+SAÍDA DE VEÍCULOS · DIA OPERACIONAL COM T3 NO DIA ANTERIOR
+O dia-alvo agora vai de 22:00 do dia anterior até 21:59 do dia-alvo: o T3 começa às 22:00 do dia anterior e termina às 06:00 do dia-alvo, depois T1 (06–14) e T2 (14–22). Mudou a consulta ao JMS (principais, secundárias e passantes), os gráficos por hora (começam às 22h), o acumulado, a ocupação do pátio e o botão "hoje" (a partir das 22:00 já é o dia seguinte).

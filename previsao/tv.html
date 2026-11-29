@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recebimento CGE</title>
+<link rel="icon" href="icon48.png">
+<link rel="stylesheet" href="lib/leaflet/leaflet.css">
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<div id="palco">
+  <header>
+    <div class="marca"><img src="icon48.png" alt="" width="40" height="40"><div><h1>Recebimento de veículos</h1><span id="baseLbl">MG CGE</span></div></div>
+    <div class="turnos" id="scopes" aria-label="Escopo"></div>
+    <div class="dia" role="group" aria-label="Dia"><button id="dPrev" title="Dia anterior">‹</button><input type="date" id="day" aria-label="Dia da chegada"><button id="dNext" title="Próximo dia">›</button><button id="dToday">Hoje</button></div>
+    <div class="relogio"><b id="clock">--:--:--</b><span id="updTxt">carregando…</span></div>
+    <div class="tools">
+      <button id="btnRefresh" title="Atualizar agora">↻</button>
+      <button id="btnTv" title="Tela cheia">⛶</button>
+      <button id="btnTheme" title="Tema claro ou escuro">◐</button>
+      <button id="btnCfg" title="Ajustes">⚙</button>
+    </div>
+  </header>
+  <div id="msg" role="status" hidden></div>
+  <div id="carga" class="carga" hidden><div class="carga-l" role="status"><b id="cargaT"></b><span id="cargaD"></span><em id="cargaP"></em></div><div class="carga-b" id="cargaB" role="progressbar" aria-label="Carregamento do recebimento" aria-valuemin="0" aria-valuemax="100"><i id="cargaI"></i></div></div>
+
+  <section id="kpis" aria-label="Indicadores"></section>
+
+  <main>
+    <article class="painel" id="pVivo">
+      <div class="cab"><h2>Descarga ao vivo</h2><span id="vivoPag" class="pag"></span></div>
+      <div class="sub resumo" id="vivoResumo"></div>
+      <div class="corpo" id="vivoCorpo"></div>
+    </article>
+
+    <article class="painel" id="pMapa">
+      <div class="cab"><h2>Mapa · veículos a caminho do CGE</h2><span id="mapSub" class="resumo"></span></div>
+      <div class="mapa"><div id="map"></div><div id="noMap" hidden></div><div id="frota"></div></div>
+      <div id="regua" class="graf" aria-label="Distância de cada veículo até o CGE"></div>
+    </article>
+
+    <article class="painel" id="pVeic">
+      <div class="cab"><h2>Veículos a caminho</h2><span id="veicPag" class="pag"></span></div>
+      <div class="sub resumo" id="veicResumo"></div>
+      <div class="corpo" id="veicCorpo"></div>
+    </article>
+
+    <article class="painel" id="pHoras"><div class="cab"><h2>Chegadas por hora</h2><span id="horaSub" class="resumo"></span></div><div class="corpo graf" id="horas"></div></article>
+    <div id="pInf">
+      <article class="painel"><div class="cab"><h2>Acumulado</h2><span id="acumSub" class="resumo"></span></div><div class="corpo graf" id="acum"></div></article>
+      <article class="painel"><div class="cab"><h2>Dia a dia</h2><span id="semResumo" class="resumo"></span></div><div class="corpo graf" id="sem"></div></article>
+    </div>
+    <article class="painel" id="pAl"><div class="cab"><h2>Alertas</h2><span id="alResumo" class="resumo"></span><span id="alPag" class="pag"></span></div><div class="corpo" id="alCorpo"></div></article>
+  </main>
+</div>
+
+<!-- leituras ao vivo: usam estes elementos por dentro; ficam fora da tela -->
+<div hidden>
+  <div id="aoVivo"><span id="avInfo"></span><span id="avResumo"></span><div id="avCorpo"></div><select id="avSeg"><option value="10" selected>10</option><option value="15">15</option><option value="30">30</option><option value="60">60</option></select><button id="avAgora" type="button"></button><button id="avPausa" type="button"></button></div>
+  <div id="semana"><span id="semanaInfo"></span><div id="semanaCorpo"></div><button id="semanaAgora" type="button"></button></div>
+</div>
+
+<dialog id="cfg">
+  <form method="dialog" id="cfgForm">
+    <h3>Ajustes do painel</h3>
+    <div class="grade">
+      <label>Código da base <input id="cBaseCode"></label>
+      <label>Sigla na rota <input id="cBaseSimple"></label>
+      <label>Dias de saída anteriores <input id="cBack" type="number" min="1" max="10"></label>
+      <label>Tolerância de atraso (min) <input id="cTol" type="number" min="0" max="120"></label>
+      <label>Atualização completa
+        <select id="cAuto"><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option><option value="600">10 min</option></select></label>
+      <label>Destino lat, lng <input id="cDest"></label>
+      <label>Techis usuário <input id="cTUser" autocomplete="off"></label>
+      <label>Techis senha <input id="cTPass" type="password" autocomplete="off"></label>
+      <label class="chk"><input id="cOsrm" type="checkbox"> Calcular rota por estrada até o destino (OSRM)</label>
+      <label class="chk"><input id="cGeo" type="checkbox"> Localizar paradas pelo nome no mapa (aproximado)</label>
+    </div>
+    <p>Sem usuário e senha da Techis o mapa fica sem a posição dos caminhões, e a previsão usa o JMS e o plano. O que for digitado fica só nesta máquina.</p>
+    <div class="bts"><button value="cancel">Cancelar</button><button value="ok" class="pri">Salvar e atualizar</button></div>
+  </form>
+</dialog>
+
+<script src="lib/leaflet/leaflet.js"></script>
+<script src="../jmsclass.js"></script>
+<script src="core.js"></script>
+<script src="collector.js"></script>
+<script src="techis.js"></script>
+<script src="falha-op.js"></script>
+<script src="dash-util.js"></script>
+<script src="dash-data.js"></script>
+<script src="dash-demo.js"></script>
+<script src="dash-map.js"></script>
+<script src="aovivo.js"></script>
+<script src="semana.js"></script>
+<script src="recebido-dia.js"></script>
+<script src="carteira.js"></script>
+<script src="receb-tela.js"></script>
+<script src="tv.js"></script>
+</body>
+</html>
