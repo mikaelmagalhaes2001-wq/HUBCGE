@@ -298,7 +298,10 @@
   // http://10.1.164.9/... (e outros IPs de rede local) → https://<maquina>.<tailnet>.ts.net/__s/... com a chave da ponte
   const IP_LOCAL = /^http:\/\/(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?(\/|$)/i;
   const PONTE_K = 'hubPonteSorter';
-  const lerPonte = () => { try { const o = JSON.parse(localStorage.getItem(PONTE_K) || '{}'); return { url: String(o.url || 'http://127.0.0.1:8791').trim().replace(/\/+$/, '').replace(/^(https?:\/\/(127\.0\.0\.1|localhost)):8790$/i, '$1:8791'), chave: String(o.chave || '').trim() }; } catch (_) { return { url: 'http://127.0.0.1:8791', chave: '' }; } };
+  const lerPonte = () => { try { const o = JSON.parse(localStorage.getItem(PONTE_K) || '{}'); return { url: String(o.url || 'http://127.0.0.1:8790').trim().replace(/\/+$/, ''), chave: String(o.chave || '').trim() }; } catch (_) { return { url: 'http://127.0.0.1:8790', chave: '' }; } };
+  // a ponte local pode estar na 8790 (app da casa / .cmd) ou na 8791: tenta a salva primeiro e depois a outra
+  const candidatas = (url) => { const m = /^(https?:\/\/(?:127\.0\.0\.1|localhost)):(8790|8791)$/i.exec(url); return m ? [url, m[1] + ':' + (m[2] === '8790' ? '8791' : '8790')] : [url]; };
+  let ultimaOk = '';
   async function fetchSorter(url, init) {
     const pt = lerPonte();
     if (!pt.url || !pt.chave) throw new TypeError('Sorter: abra o app "Ponte do Sorter - Casa", clique em "Copiar chave do site" e cole no módulo Token → Ponte do sorter.');
@@ -306,7 +309,12 @@
     init = Object.assign({}, init || {});
     const h = new Headers(init.headers || {}); h.set('x-hub-chave', pt.chave); h.set('x-sorter-base', u.origin);
     init.headers = h; delete init.credentials; init.mode = 'cors';
-    return fetchOrig(pt.url + '/__s' + u.pathname + u.search, init);
+    let erro;
+    for (const base of [ultimaOk].concat(candidatas(pt.url)).filter((x, i, l) => x && l.indexOf(x) === i)) {
+      try { const r = await fetchOrig(base + '/__s' + u.pathname + u.search, init); ultimaOk = base; return r; }
+      catch (e) { erro = e; if (init.signal && init.signal.aborted) throw e; }
+    }
+    throw erro;
   }
   window.fetch = function (input, init) {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input && input.url;
@@ -413,7 +421,11 @@
       const pt = o || lerPonte();
       if (!pt.url || !pt.chave) return { ok: false, msg: 'Preencha o endereço e a chave.' };
       try {
-        const r = await fetchOrig(String(pt.url).replace(/\/+$/, '') + '/__ping', { headers: { 'x-hub-chave': pt.chave }, signal: AbortSignal.timeout(12000) });
+        let r = null, ultimoErro;
+        for (const base of candidatas(String(pt.url).replace(/\/+$/, ''))) {
+          try { r = await fetchOrig(base + '/__ping', { headers: { 'x-hub-chave': pt.chave }, signal: AbortSignal.timeout(12000) }); if (base !== pt.url) ultimaOk = base; break; } catch (e) { ultimoErro = e; }
+        }
+        if (!r) throw ultimoErro;
         const j = await r.json().catch(() => ({}));
         return r.ok ? { ok: true, msg: 'Ponte ok (v' + j.versao + ') · sorter ' + j.sorter + ': ' + j.respostaSorter } : { ok: false, msg: j.msg || 'HTTP ' + r.status };
       } catch (e) { return { ok: false, msg: 'Sem resposta. Abra o app "Ponte do Sorter - Casa" (versão 1.3 ou mais nova) neste computador e confira o endereço. (' + (e && e.message || e) + ')' }; }

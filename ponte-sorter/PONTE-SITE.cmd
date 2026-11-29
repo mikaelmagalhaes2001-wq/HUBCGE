@@ -23,12 +23,12 @@ function Parar-Copias {
   Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -and $_.CommandLine -like '*ponte-site.ps1*' } |
     ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
-  # qualquer outro programa (copia antiga, app da casa) segurando a porta 8791 tambem e encerrado
+  # qualquer outro programa (copia antiga, app da casa) segurando a porta 8790 tambem e encerrado
   try {
-    Get-NetTCPConnection -LocalPort 8791 -State Listen -ErrorAction Stop |
+    Get-NetTCPConnection -LocalPort 8790 -State Listen -ErrorAction Stop |
       ForEach-Object { try { Stop-Process -Id $_.OwningProcess -Force -ErrorAction Stop } catch { } }
   } catch {
-    foreach ($l in (netstat -ano | Select-String ':8791\s.*LISTENING')) { $id = ($l.ToString().Trim() -split '\s+')[-1]; try { Stop-Process -Id ([int]$id) -Force -ErrorAction Stop } catch { } }
+    foreach ($l in (netstat -ano | Select-String ':8790\s.*LISTENING')) { $id = ($l.ToString().Trim() -split '\s+')[-1]; try { Stop-Process -Id ([int]$id) -Force -ErrorAction Stop } catch { } }
   }
 }
 
@@ -47,27 +47,27 @@ if ($modo -eq 'instalar') {
   $arq = Join-Path $pasta 'chave-do-site.txt'; $r = $null
   for ($i = 0; $i -lt 30 -and -not $r; $i++) {
     Start-Sleep -Seconds 1
-    if (Test-Path $arq) { try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8791/__ping' -Headers @{ 'x-hub-chave' = (Get-Content $arq -Raw).Trim() } -TimeoutSec 10 } catch { } }
+    if (Test-Path $arq) { try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8790/__ping' -Headers @{ 'x-hub-chave' = (Get-Content $arq -Raw).Trim() } -TimeoutSec 10 } catch { } }
   }
   if (-not $r) {
-    Write-Host '  A ligacao nao respondeu na porta 8791.' -ForegroundColor Red
+    Write-Host '  A ligacao nao respondeu na porta 8790.' -ForegroundColor Red
     Write-Host '  Se o app Ponte do Sorter - Casa 1.3 estiver aberto, ele ja usa essa porta (e ja faz a ligacao).'
     return
   }
   $chave = (Get-Content $arq -Raw).Trim()
-  Write-Host "  Versao da ligacao: $($r.versao) (porta 8791)"
+  Write-Host "  Versao da ligacao: $($r.versao)"
   if ($r.versao -ne '1.4.1') {
-    Write-Host '  ATENCAO: ainda e uma versao antiga na porta 8791.' -ForegroundColor Red
-    try { $d = Get-NetTCPConnection -LocalPort 8791 -State Listen -ErrorAction Stop | Select-Object -First 1; $pr = Get-Process -Id $d.OwningProcess; Write-Host "  Quem esta segurando a porta: $($pr.ProcessName) (PID $($pr.Id)) $($pr.Path)" -ForegroundColor Red } catch { }
+    Write-Host '  ATENCAO: ainda e uma versao antiga na porta 8790.' -ForegroundColor Red
+    try { $d = Get-NetTCPConnection -LocalPort 8790 -State Listen -ErrorAction Stop | Select-Object -First 1; $pr = Get-Process -Id $d.OwningProcess; Write-Host "  Quem esta segurando a porta: $($pr.ProcessName) (PID $($pr.Id)) $($pr.Path)" -ForegroundColor Red } catch { }
     Write-Host '  Feche esse programa (Gerenciador de Tarefas) e rode este arquivo de novo.' -ForegroundColor Red
   }
   $copiou = $false; try { Set-Clipboard -Value $chave; $copiou = $true } catch { }
-  Write-Host '  Ligacao ativa em http://127.0.0.1:8791' -ForegroundColor Green
+  Write-Host '  Ligacao ativa em http://127.0.0.1:8790' -ForegroundColor Green
   if ($r.respostaSorter -like 'HTTP*') { Write-Host "  Sorter respondendo pelo Tailscale ($($r.respostaSorter))." -ForegroundColor Green }
   else { Write-Host "  Atencao: o sorter nao respondeu ($($r.respostaSorter)). Confira se o Tailscale esta conectado (app Ponte do Sorter - Casa)." -ForegroundColor Yellow }
   Write-Host ''
   Write-Host '  FALTA SO UMA VEZ, NO SITE: modulo Token > Ponte do sorter'
-  Write-Host '    Endereco: http://127.0.0.1:8791'
+  Write-Host '    Endereco: http://127.0.0.1:8790'
   Write-Host "    Chave:    $chave" -ForegroundColor Green
   if ($copiou) { Write-Host '    (a chave ja foi copiada: e so colar no site e clicar em Salvar e testar)' }
   Write-Host ''
@@ -429,6 +429,6 @@ public static class PonteSite
 '@
 
 try { Add-Type -TypeDefinition $codigo -Language CSharp } catch { exit 1 }
-[PonteSite]::Iniciar(8791, '10.1.164.9')
+[PonteSite]::Iniciar(8790, '10.1.164.9')
 if (-not [PonteSite]::Ativa) { exit 0 }   # porta em uso: outra copia (ou o app da casa) ja faz a ligacao
 while ($true) { Start-Sleep -Seconds 3600 }
