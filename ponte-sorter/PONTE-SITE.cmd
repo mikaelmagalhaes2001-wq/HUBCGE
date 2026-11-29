@@ -79,11 +79,12 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 public static class PonteSite
 {
-    public const string Versao = "1.3.0";
+    public const string Versao = "1.4.0";
     public static volatile bool Ativa;
     public static string Falha = "";
     public static Action<string> Registro;
@@ -107,6 +108,36 @@ public static class PonteSite
         try { File.WriteAllText(arq, chave); } catch { }
         return chave;
     }
+    // ---- sessao do sorter guardada em arquivo (o login feito pela ponte vale tambem depois de reiniciar o computador)
+    static string ArqSessao() { return Path.Combine(PastaDados(), "sessao-sorter.txt"); }
+    static readonly object travaSessao = new object();
+    static void CarregarSessao()
+    {
+        try
+        {
+            if (!File.Exists(ArqSessao())) return;
+            Uri u = new Uri(sorterBase + "/");
+            foreach (string l in File.ReadAllLines(ArqSessao()))
+            {
+                string[] c = l.Split('\t'); if (c.Length < 2 || c[0].Length == 0) continue;
+                Cookie k = new Cookie(c[0], c[1], "/", u.Host);
+                long ticks; if (c.Length > 2 && long.TryParse(c[2], out ticks) && ticks > 0) { k.Expires = new DateTime(ticks, DateTimeKind.Utc); if (k.Expires < DateTime.UtcNow) continue; }
+                Cookies.Add(u, k);
+            }
+        }
+        catch { }
+    }
+    static void GuardarSessao()
+    {
+        try
+        {
+            StringBuilder t = new StringBuilder();
+            foreach (Cookie k in Cookies.GetCookies(new Uri(sorterBase + "/")))
+                t.Append(k.Name).Append('\t').Append(k.Value).Append('\t').Append(k.Expires == DateTime.MinValue ? 0 : k.Expires.ToUniversalTime().Ticks).Append("\r\n");
+            lock (travaSessao) File.WriteAllText(ArqSessao(), t.ToString());
+        }
+        catch { }
+    }
     static void Log(string t) { Action<string> r = Registro; if (r != null) r(t); else Console.WriteLine(DateTime.Now.ToString("HH:mm:ss") + "  " + t); }
 
     public static void Iniciar(int porta, string sorter)
@@ -114,6 +145,7 @@ public static class PonteSite
         if (ouvinte != null) return;
         sorterBase = "http://" + sorter;
         Chave();
+        CarregarSessao();
         ServicePointManager.DefaultConnectionLimit = 32;
         try
         {
@@ -179,6 +211,17 @@ public static class PonteSite
             cors["Access-Control-Allow-Private-Network"] = "true"; cors["Access-Control-Max-Age"] = "600";
         }
         if (metodo == "OPTIONS") { Responder(s, 204, null, null, cors); return; }
+        // Telas do proprio sorter (para entrar com usuario e senha): http://127.0.0.1:<porta>/ no navegador deste computador.
+        // Sem chave, mas so quando a pessoa digitou o endereco ou navegou dentro dele (Sec-Fetch-Site none/same-origin).
+        string sfs; h.TryGetValue("Sec-Fetch-Site", out sfs);
+        string cam0 = alvo.Split('?')[0];
+        if (!cam0.StartsWith("/__"))
+        {
+            if (sfs != null && sfs != "none" && sfs != "same-origin") { Responder(s, 403, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Abra este endereco digitando na barra do navegador."), null); return; }
+            if (cam0.StartsWith("/sortercmd", StringComparison.OrdinalIgnoreCase)) { Responder(s, 403, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("A ponte so consulta: comandos do sorter sao bloqueados."), null); return; }
+            Navegar(s, metodo, alvo, h, corpo);
+            return;
+        }
         string dada; h.TryGetValue("x-hub-chave", out dada);
         if (!Iguais(dada ?? "", Chave())) { Json(s, 401, "{\"code\":401,\"msg\":\"Chave da ponte do sorter errada ou ausente. Copie no app Ponte do Sorter - Casa (botao Copiar chave do site) e cole no site: modulo Token > Ponte do sorter.\"}", cors); return; }
 
@@ -203,7 +246,7 @@ public static class PonteSite
         try
         {
             HttpWebRequest pedido = (HttpWebRequest)WebRequest.Create(sorterBase + noSorter);
-            pedido.Method = metodo; pedido.Timeout = 30000; pedido.ReadWriteTimeout = 30000; pedido.AllowAutoRedirect = false;
+            pedido.Method = metodo; pedido.Timeout = 30000; pedido.ReadWriteTimeout = 30000; pedido.AllowAutoRedirect = metodo == "GET";
             pedido.CookieContainer = Cookies; pedido.KeepAlive = true;
             pedido.Accept = h.TryGetValue("Accept", out v) ? v : "*/*";
             pedido.Headers["X-Requested-With"] = h.TryGetValue("X-Requested-With", out v) ? v : "XMLHttpRequest";
@@ -214,17 +257,82 @@ public static class PonteSite
                 pedido.ContentLength = corpo.Length;
                 using (Stream e = pedido.GetRequestStream()) e.Write(corpo, 0, corpo.Length);
             }
-            using (HttpWebResponse w = Obter(pedido))
+            HttpWebResponse w = Obter(pedido);
+            // 1a visita: o sorter redireciona para criar a sessao de visitante (guest). Com a sessao guardada, pede de novo.
+            if (metodo == "GET" && w.ResponseUri != null && !string.Equals(w.ResponseUri.AbsolutePath, new Uri(sorterBase + noSorter).AbsolutePath, StringComparison.OrdinalIgnoreCase))
+            {
+                w.Close(); GuardarSessao();
+                HttpWebRequest de2 = (HttpWebRequest)WebRequest.Create(sorterBase + noSorter);
+                de2.Method = "GET"; de2.Timeout = 30000; de2.ReadWriteTimeout = 30000; de2.AllowAutoRedirect = true; de2.CookieContainer = Cookies;
+                de2.Accept = pedido.Accept; de2.Headers["X-Requested-With"] = pedido.Headers["X-Requested-With"];
+                de2.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                w = Obter(de2);
+            }
+            using (w)
             using (Stream r = w.GetResponseStream())
             using (MemoryStream m = new MemoryStream())
             {
                 r.CopyTo(m);
-                Responder(s, (int)w.StatusCode, w.ContentType, m.ToArray(), cors);
+                GuardarSessao();
+                byte[] dados = m.ToArray();
+                Responder(s, (int)w.StatusCode, w.ContentType, dados, cors);
             }
         }
         catch (Exception e)
         {
             Json(s, 502, "{\"code\":502,\"msg\":\"A ponte nao alcancou o sorter (" + sorterBase + "): " + e.Message.Replace("\\", "/").Replace("\"", "'") + ". Confira se o Tailscale esta conectado.\"}", cors);
+        }
+    }
+    static void Navegar(NetworkStream s, string metodo, string alvo, Dictionary<string, string> h, byte[] corpo)
+    {
+        if (metodo != "GET" && metodo != "POST" && metodo != "HEAD") { Responder(s, 405, "text/plain", Encoding.UTF8.GetBytes("metodo nao aceito"), null); return; }
+        string v;
+        try
+        {
+            HttpWebRequest p = (HttpWebRequest)WebRequest.Create(sorterBase + alvo);
+            p.Method = metodo; p.Timeout = 30000; p.ReadWriteTimeout = 30000; p.AllowAutoRedirect = false; p.CookieContainer = Cookies;
+            p.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            p.Accept = h.TryGetValue("Accept", out v) ? v : "*/*";
+            if (h.TryGetValue("User-Agent", out v)) p.UserAgent = v;
+            if (h.TryGetValue("X-Requested-With", out v)) p.Headers["X-Requested-With"] = v;
+            if (h.TryGetValue("Accept-Language", out v)) p.Headers["Accept-Language"] = v;
+            if (h.TryGetValue("Referer", out v)) { try { Uri r = new Uri(v); p.Referer = sorterBase + r.PathAndQuery; } catch { } }
+            if (metodo == "POST")
+            {
+                if (h.TryGetValue("Content-Type", out v)) p.ContentType = v;
+                p.ContentLength = corpo.Length;
+                using (Stream e = p.GetRequestStream()) e.Write(corpo, 0, corpo.Length);
+            }
+            using (HttpWebResponse w = Obter(p))
+            using (Stream r = w.GetResponseStream())
+            using (MemoryStream m = new MemoryStream())
+            {
+                if (r != null) r.CopyTo(m);
+                GuardarSessao();
+                Dictionary<string, string> extra = new Dictionary<string, string>();
+                string loc = w.Headers["Location"];
+                if (!string.IsNullOrEmpty(loc))
+                {
+                    if (loc.StartsWith(sorterBase, StringComparison.OrdinalIgnoreCase)) loc = loc.Substring(sorterBase.Length);
+                    if (loc.Length == 0) loc = "/";
+                    extra["Location"] = loc;
+                }
+                byte[] dados = m.ToArray();
+                // links absolutos das telas do sorter (http://10.1.164.9/...) passam a apontar para a propria ponte
+                string tipo = w.ContentType ?? "";
+                if (Regex.IsMatch(tipo, "html|javascript|css|json", RegexOptions.IgnoreCase))
+                {
+                    string txt = Encoding.UTF8.GetString(dados);
+                    string host = new Uri(sorterBase).Authority;
+                    string novo = txt.Replace(sorterBase, "").Replace("//" + host, "//127.0.0.1:" + ((IPEndPoint)ouvinte.LocalEndpoint).Port);
+                    if (novo != txt) dados = Encoding.UTF8.GetBytes(novo);
+                }
+                Responder(s, (int)w.StatusCode, w.ContentType, dados, extra);
+            }
+        }
+        catch (Exception e)
+        {
+            Responder(s, 502, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("A ponte nao alcancou o sorter (" + sorterBase + "): " + e.Message + ". Confira se o Tailscale esta conectado."), null);
         }
     }
     // HttpWebRequest lanca excecao em 4xx/5xx: devolve a resposta mesmo assim
