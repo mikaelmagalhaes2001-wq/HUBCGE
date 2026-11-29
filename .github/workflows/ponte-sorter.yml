@@ -15,21 +15,23 @@ jobs:
       - name: Compilar (COMPILAR.cmd)
         shell: cmd
         run: call ponte-sorter\codigo\COMPILAR.cmd
-      - name: Testar o PONTE-SITE.cmd (sem exe)
+      - name: Testar o PONTE-SITE.cmd (instala, fica rodando escondido e remove)
         shell: pwsh
         run: |
-          $cmd = Resolve-Path ponte-sorter\PONTE-SITE.cmd
-          $p = Start-Process cmd.exe -ArgumentList '/c', "`"$cmd`"" -PassThru
-          $ok = $false
-          for ($i = 0; $i -lt 40 -and -not $ok; $i++) {
-            Start-Sleep -Seconds 2
-            $arq = "$env:LOCALAPPDATA\PonteSorterCasa\chave-do-site.txt"
-            if (Test-Path $arq) { try { $r = Invoke-RestMethod -Uri http://127.0.0.1:8790/__ping -Headers @{ 'x-hub-chave' = (Get-Content $arq).Trim() }; $r | ConvertTo-Json; $ok = [bool]$r.ok } catch { } }
-          }
-          taskkill /PID $p.Id /T /F | Out-Null
+          $cmd = (Resolve-Path ponte-sorter\PONTE-SITE.cmd).Path
+          cmd /c "`"$cmd`" < NUL"
+          $run = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').PonteSorterSite
+          if (-not $run) { throw 'nao gravou o inicio automatico' }
+          Write-Host "Inicio automatico: $run"
+          $k = (Get-Content "$env:LOCALAPPDATA\PonteSorterCasa\chave-do-site.txt" -Raw).Trim()
+          $r = Invoke-RestMethod -Uri http://127.0.0.1:8790/__ping -Headers @{ 'x-hub-chave' = $k }
+          $r | ConvertTo-Json
+          if (-not $r.ok) { throw 'a ligacao nao ficou rodando depois de fechar o cmd' }
+          cmd /c "`"$cmd`" remover < NUL"
           Start-Sleep -Seconds 2
-          if (-not $ok) { throw 'O PONTE-SITE.cmd nao abriu a ligacao com o site' }
-          Write-Host 'OK: o PONTE-SITE.cmd abriu a ligacao com o site.'
+          if ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').PonteSorterSite) { throw 'nao removeu' }
+          try { Invoke-RestMethod -Uri http://127.0.0.1:8790/__ping -Headers @{ 'x-hub-chave' = $k } -TimeoutSec 3; throw 'continuou rodando' } catch { if ($_.Exception.Message -eq 'continuou rodando') { throw } }
+          Write-Host 'OK: instala, roda escondido, inicia com o Windows e remove.'
       - name: Testar o app da casa (abre e a ligação com o site responde)
         shell: pwsh
         run: |

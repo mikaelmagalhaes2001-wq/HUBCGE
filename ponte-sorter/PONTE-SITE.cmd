@@ -1,17 +1,76 @@
-<# : bloco do cmd (o PowerShell le este mesmo arquivo a partir do fim deste bloco)
+<# : bloco do cmd (o PowerShell le este mesmo arquivo; para ele, este bloco e um comentario)
 @echo off
 title Ponte do Sorter - ligacao com o site (Hub CGE)
-rem Liga o SITE do Hub CGE ao sorter (10.1.164.9) por este computador, usando o Tailscale que ja esta ligado
-rem (app Ponte do Sorter - Casa conectado). Deixe esta janela aberta enquanto usa o Sorter no site.
-rem Nao precisa de administrador nem instala nada: o PowerShell do Windows compila e roda o codigo abaixo.
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$f='%~f0'; iex ([IO.File]::ReadAllText($f))"
+rem RODE UMA VEZ. Liga o SITE do Hub CGE ao sorter (10.1.164.9) por este computador, usando o Tailscale
+rem que ja esta conectado (app Ponte do Sorter - Casa). Fica instalado: abre escondido sempre que o Windows inicia.
+rem Nao precisa de administrador. Para remover: PONTE-SITE.cmd remover
+set "MODO=instalar"
+if /i "%~1"=="remover" set "MODO=remover"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$modo='%MODO%'; $origem='%~f0'; iex ([IO.File]::ReadAllText($origem))"
 echo.
-echo A ligacao parou. Feche esta janela ou aperte uma tecla para sair.
+echo Aperte uma tecla para fechar.
 pause >nul
 exit /b
 #>
-$ErrorActionPreference = 'Stop'
-$Host.UI.RawUI.WindowTitle = 'Ponte do Sorter - ligacao com o site (Hub CGE)'
+
+$pasta = Join-Path $env:LOCALAPPDATA 'PonteSorterCasa'
+$script = Join-Path $pasta 'ponte-site.ps1'
+$nomeInicio = 'PonteSorterSite'
+$chaveRun = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$comando = 'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $script + '"'
+
+function Parar-Copias {
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -and $_.CommandLine -like '*ponte-site.ps1*' } |
+    ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
+}
+
+if ($modo -eq 'instalar') {
+  Write-Host ''
+  Write-Host '  PONTE DO SORTER - LIGACAO COM O SITE (Hub CGE)' -ForegroundColor Cyan
+  Write-Host '  -----------------------------------------------'
+  New-Item -ItemType Directory -Force $pasta | Out-Null
+  [IO.File]::WriteAllText($script, [IO.File]::ReadAllText($origem))
+  New-Item -Force $chaveRun -ErrorAction SilentlyContinue | Out-Null
+  Set-ItemProperty -Path $chaveRun -Name $nomeInicio -Value $comando
+  Write-Host '  Instalado: abre sozinho (escondido) sempre que o Windows iniciar.'
+  Parar-Copias
+  Start-Sleep -Milliseconds 800
+  Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`""
+  $arq = Join-Path $pasta 'chave-do-site.txt'; $r = $null
+  for ($i = 0; $i -lt 30 -and -not $r; $i++) {
+    Start-Sleep -Seconds 1
+    if (Test-Path $arq) { try { $r = Invoke-RestMethod -Uri 'http://127.0.0.1:8790/__ping' -Headers @{ 'x-hub-chave' = (Get-Content $arq -Raw).Trim() } -TimeoutSec 10 } catch { } }
+  }
+  if (-not $r) {
+    Write-Host '  A ligacao nao respondeu na porta 8790.' -ForegroundColor Red
+    Write-Host '  Se o app Ponte do Sorter - Casa 1.3 estiver aberto, ele ja usa essa porta (e ja faz a ligacao).'
+    return
+  }
+  $chave = (Get-Content $arq -Raw).Trim()
+  $copiou = $false; try { Set-Clipboard -Value $chave; $copiou = $true } catch { }
+  Write-Host '  Ligacao ativa em http://127.0.0.1:8790' -ForegroundColor Green
+  if ($r.respostaSorter -like 'HTTP*') { Write-Host "  Sorter respondendo pelo Tailscale ($($r.respostaSorter))." -ForegroundColor Green }
+  else { Write-Host "  Atencao: o sorter nao respondeu ($($r.respostaSorter)). Confira se o Tailscale esta conectado (app Ponte do Sorter - Casa)." -ForegroundColor Yellow }
+  Write-Host ''
+  Write-Host '  FALTA SO UMA VEZ, NO SITE: modulo Token > Ponte do sorter'
+  Write-Host '    Endereco: http://127.0.0.1:8790'
+  Write-Host "    Chave:    $chave" -ForegroundColor Green
+  if ($copiou) { Write-Host '    (a chave ja foi copiada: e so colar no site e clicar em Salvar e testar)' }
+  Write-Host ''
+  Write-Host '  Pode fechar esta janela: a ligacao continua rodando escondida.'
+  return
+}
+
+if ($modo -eq 'remover') {
+  Remove-ItemProperty -Path $chaveRun -Name $nomeInicio -ErrorAction SilentlyContinue
+  Parar-Copias
+  Remove-Item $script -Force -ErrorAction SilentlyContinue
+  Write-Host '  Ligacao com o site removida deste computador (a chave fica guardada para uma futura instalacao).' -ForegroundColor Yellow
+  return
+}
+
+# ---- modo servico (sem $modo): roda escondido, aberto pelo Windows ou pelo instalador
 $codigo = @'
 using System;
 using System.Collections.Generic;
@@ -200,22 +259,8 @@ public static class PonteSite
     }
 }
 '@
-try { Add-Type -TypeDefinition $codigo -Language CSharp } catch { Write-Host "Nao consegui preparar a ligacao: $($_.Exception.Message)" -ForegroundColor Red; return }
-Write-Host ''
-Write-Host '  PONTE DO SORTER - LIGACAO COM O SITE (Hub CGE)' -ForegroundColor Cyan
-Write-Host '  -----------------------------------------------'
+
+try { Add-Type -TypeDefinition $codigo -Language CSharp } catch { exit 1 }
 [PonteSite]::Iniciar(8790, '10.1.164.9')
-if (-not [PonteSite]::Ativa) { Write-Host "  A porta 8790 esta em uso. Se o app Ponte do Sorter - Casa 1.3 estiver aberto, ele ja faz a ligacao: feche esta janela." -ForegroundColor Yellow; return }
-$chave = [PonteSite]::Chave()
-$copiou = $false; try { Set-Clipboard -Value $chave; $copiou = $true } catch { }
-Write-Host ''
-Write-Host '  No site: modulo Token > Ponte do sorter'
-Write-Host '    Endereco: http://127.0.0.1:8790'
-Write-Host "    Chave:    $chave" -ForegroundColor Green
-if ($copiou) { Write-Host '    (a chave ja foi copiada: e so colar no site)' }
-Write-Host ''
-try { $t = New-Object Net.Sockets.TcpClient; $ok = $t.ConnectAsync('10.1.164.9', 80).Wait(4000) -and $t.Connected; $t.Close() } catch { $ok = $false }
-if ($ok) { Write-Host '  Sorter respondendo pelo Tailscale.' -ForegroundColor Green } else { Write-Host '  Atencao: o sorter (10.1.164.9) nao respondeu. Confira se o Tailscale esta conectado (app Ponte do Sorter - Casa).' -ForegroundColor Yellow }
-Write-Host ''
-Write-Host '  Deixe esta janela aberta (pode minimizar). Para encerrar, feche a janela.'
+if (-not [PonteSite]::Ativa) { exit 0 }   # porta em uso: outra copia (ou o app da casa) ja faz a ligacao
 while ($true) { Start-Sleep -Seconds 3600 }
