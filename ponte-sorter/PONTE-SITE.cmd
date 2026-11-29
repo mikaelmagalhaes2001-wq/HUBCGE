@@ -56,7 +56,7 @@ if ($modo -eq 'instalar') {
   }
   $chave = (Get-Content $arq -Raw).Trim()
   Write-Host "  Versao da ligacao: $($r.versao)"
-  if ($r.versao -ne '1.4.1') {
+  if ($r.versao -ne '1.4.2') {
     Write-Host '  ATENCAO: ainda e uma versao antiga na porta 8790.' -ForegroundColor Red
     try { $d = Get-NetTCPConnection -LocalPort 8790 -State Listen -ErrorAction Stop | Select-Object -First 1; $pr = Get-Process -Id $d.OwningProcess; Write-Host "  Quem esta segurando a porta: $($pr.ProcessName) (PID $($pr.Id)) $($pr.Path)" -ForegroundColor Red } catch { }
     Write-Host '  Feche esse programa (Gerenciador de Tarefas) e rode este arquivo de novo.' -ForegroundColor Red
@@ -97,7 +97,7 @@ using System.Threading;
 
 public static class PonteSite
 {
-    public const string Versao = "1.4.1";
+    public const string Versao = "1.4.2";
     public static volatile bool Ativa;
     public static string Falha = "";
     public static Action<string> Registro;
@@ -269,7 +269,7 @@ public static class PonteSite
             pedido.Method = metodo; pedido.Timeout = 30000; pedido.ReadWriteTimeout = 30000; pedido.AllowAutoRedirect = metodo == "GET";
             pedido.CookieContainer = Cookies; pedido.KeepAlive = true;
             pedido.Accept = h.TryGetValue("Accept", out v) ? v : "*/*";
-            pedido.Headers["X-Requested-With"] = h.TryGetValue("X-Requested-With", out v) ? v : "XMLHttpRequest";
+            if (h.TryGetValue("X-Requested-With", out v)) pedido.Headers["X-Requested-With"] = v;   // so se o site mandou: sem ele o sorter devolve a pagina HTML (com o token CSRF)
             pedido.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             if (metodo == "POST")
             {
@@ -284,7 +284,7 @@ public static class PonteSite
                 w.Close(); GuardarSessao();
                 HttpWebRequest de2 = (HttpWebRequest)WebRequest.Create(sorterBase + noSorter);
                 de2.Method = "GET"; de2.Timeout = 30000; de2.ReadWriteTimeout = 30000; de2.AllowAutoRedirect = true; de2.CookieContainer = Cookies;
-                de2.Accept = pedido.Accept; de2.Headers["X-Requested-With"] = pedido.Headers["X-Requested-With"];
+                de2.Accept = pedido.Accept; if (pedido.Headers["X-Requested-With"] != null) de2.Headers["X-Requested-With"] = pedido.Headers["X-Requested-With"];
                 de2.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
                 w = Obter(de2);
             }
@@ -317,7 +317,7 @@ public static class PonteSite
             try
             {
                 HttpWebRequest p = (HttpWebRequest)WebRequest.Create(url);
-                p.AllowAutoRedirect = false; p.CookieContainer = Cookies; p.Timeout = 20000; p.Accept = "*/*"; p.Headers["X-Requested-With"] = "XMLHttpRequest";
+                p.AllowAutoRedirect = false; p.CookieContainer = Cookies; p.Timeout = 20000; p.Accept = "*/*";
                 p.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
                 using (HttpWebResponse w = Obter(p))
                 {

@@ -33,8 +33,8 @@ using Microsoft.Win32;
 #endif
 [assembly: AssemblyDescription("Acesso ao sorter por outra rede usando o Tailscale")]
 [assembly: AssemblyCompany("J&T MG CGE")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.4.2.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
 
 class Situacao
 {
@@ -463,7 +463,7 @@ class Janela : Form
             }
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(ChaveDesinstalar + Pasta))
             {
-                k.SetValue("DisplayName", Nome); k.SetValue("DisplayVersion", "1.4.0"); k.SetValue("Publisher", "J&T MG CGE");
+                k.SetValue("DisplayName", Nome); k.SetValue("DisplayVersion", "1.4.2"); k.SetValue("Publisher", "J&T MG CGE");
                 k.SetValue("InstallLocation", Destino()); k.SetValue("DisplayIcon", ExeInstalado());
                 k.SetValue("UninstallString", "\"" + ExeInstalado() + "\" --desinstalar");
                 k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
@@ -555,7 +555,7 @@ class Janela : Form
 // (http://10.1.164.9, alcançado pelo Tailscale) guardando o cookie da sessão, e a resposta volta com CORS para o site.
 static class PonteSite
 {
-    public const string Versao = "1.4.1";
+    public const string Versao = "1.4.2";
     public static volatile bool Ativa;
     public static string Falha = "";
     public static Action<string> Registro;
@@ -727,7 +727,7 @@ static class PonteSite
             pedido.Method = metodo; pedido.Timeout = 30000; pedido.ReadWriteTimeout = 30000; pedido.AllowAutoRedirect = metodo == "GET";
             pedido.CookieContainer = Cookies; pedido.KeepAlive = true;
             pedido.Accept = h.TryGetValue("Accept", out v) ? v : "*/*";
-            pedido.Headers["X-Requested-With"] = h.TryGetValue("X-Requested-With", out v) ? v : "XMLHttpRequest";
+            if (h.TryGetValue("X-Requested-With", out v)) pedido.Headers["X-Requested-With"] = v;   // so se o site mandou: sem ele o sorter devolve a pagina HTML (com o token CSRF)
             pedido.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             if (metodo == "POST")
             {
@@ -742,7 +742,7 @@ static class PonteSite
                 w.Close(); GuardarSessao();
                 HttpWebRequest de2 = (HttpWebRequest)WebRequest.Create(sorterBase + noSorter);
                 de2.Method = "GET"; de2.Timeout = 30000; de2.ReadWriteTimeout = 30000; de2.AllowAutoRedirect = true; de2.CookieContainer = Cookies;
-                de2.Accept = pedido.Accept; de2.Headers["X-Requested-With"] = pedido.Headers["X-Requested-With"];
+                de2.Accept = pedido.Accept; if (pedido.Headers["X-Requested-With"] != null) de2.Headers["X-Requested-With"] = pedido.Headers["X-Requested-With"];
                 de2.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
                 w = Obter(de2);
             }
@@ -775,7 +775,7 @@ static class PonteSite
             try
             {
                 HttpWebRequest p = (HttpWebRequest)WebRequest.Create(url);
-                p.AllowAutoRedirect = false; p.CookieContainer = Cookies; p.Timeout = 20000; p.Accept = "*/*"; p.Headers["X-Requested-With"] = "XMLHttpRequest";
+                p.AllowAutoRedirect = false; p.CookieContainer = Cookies; p.Timeout = 20000; p.Accept = "*/*";
                 p.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
                 using (HttpWebResponse w = Obter(p))
                 {
