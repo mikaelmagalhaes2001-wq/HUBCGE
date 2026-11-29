@@ -21,6 +21,14 @@ A extensão foi convertida para rodar como **site**. A lógica dos módulos fico
 3. **Deploy**. O site abre em `https://<projeto>.vercel.app` e vai direto para o Hub.
 
 ## Limitações conhecidas
-- **Sorter (10.1.164.9)**: é rede local. Nem o site (https) nem o proxy na nuvem alcançam esse endereço. Os módulos Sorter e a coleta do sorter no Análises Wesley precisam de uma ponte (ver Tailscale Funnel).
+- **Sorter (10.1.164.9)**: rede local. O site chega nele pela ponte do Tailscale (abaixo).
 - Automações que clicavam em botões das telas do JMS para "aprender" cabeçalhos foram trocadas pelos cabeçalhos padrão, que os módulos já tinham.
 - A extensão (`manifest.json`, `background.js`, `bridge.js`) continua no repositório e funciona como antes.
+
+## Sorter pelo Tailscale
+O navegador não deixa uma página https chamar `http://10.1.164.9` (conteúdo misto e CORS), mesmo com o Tailscale ligado.
+Por isso a máquina da empresa (a do PonteSorterEmpresa) roda `ponte-sorter/site/ponte-site.mjs`. Ela atende só em 127.0.0.1:8790,
+e o `tailscale serve` publica essa porta em `https://<maquina>.<tailnet>.ts.net`, visível só dentro da tailnet.
+- O site troca `http://10.1.164.9/...` por `https://<maquina>.<tailnet>.ts.net/__s/...`, com a chave da ponte.
+- A ponte guarda o cookie/CSRF do sorter e recusa `/sortercmd` (só consulta).
+- No site: módulo **Token → Ponte do sorter**, onde se colam o endereço e a chave.

@@ -21,3 +21,24 @@ if (window.HUB_WEB) { $('abrirJms').textContent = 'Inserir / trocar token'; $('a
 $('tok').onclick = () => $('tok').select();
 chrome.storage.onChanged.addListener((c, area) => { if (area === 'session' && c.token) carregar(); });
 carregar();
+
+/* Site: ponte do sorter (Tailscale). Endereço https://<maquina>.<tailnet>.ts.net e a chave mostrada pela ponte na máquina da empresa. */
+if (window.HUB_WEB) (function () {
+  const caixa = document.querySelector('#saida .ledger'); if (!caixa) return;
+  const pt = window.HubWeb.ponte();
+  const d = document.createElement('div'); d.style.cssText = 'margin-top:26px;padding-top:18px;border-top:1px solid rgba(127,127,127,.25)';
+  d.innerHTML = '<h3 style="margin:0 0 4px">Ponte do sorter (Tailscale)</h3>'
+    + '<p style="margin:0 0 10px;opacity:.8">Para os módulos Sorter e Análises Wesley lerem o sorter da rede local. Este computador precisa estar com o Tailscale ligado.</p>'
+    + '<label style="display:block;margin-bottom:8px">Endereço da ponte<br><input id="ptUrl" type="url" placeholder="https://maquina-da-empresa.tailXXXX.ts.net" style="width:100%"></label>'
+    + '<label style="display:block;margin-bottom:8px">Chave da ponte<br><input id="ptChave" type="text" autocomplete="off" spellcheck="false" style="width:100%;font-family:ui-monospace,Consolas,monospace"></label>'
+    + '<div class="actions"><button id="ptSalvar" class="primary">Salvar e testar</button></div><p id="ptEstado" style="margin:8px 0 0"></p>';
+  caixa.appendChild(d);
+  $('ptUrl').value = pt.url; $('ptChave').value = pt.chave;
+  const est = (m, ok) => { $('ptEstado').textContent = m; $('ptEstado').style.color = ok ? '#15803d' : '#b00020'; };
+  $('ptSalvar').onclick = async () => {
+    const o = { url: $('ptUrl').value, chave: $('ptChave').value };
+    window.HubWeb.salvarPonte(o); est('Testando…', true);
+    const r = await window.HubWeb.testarPonte(window.HubWeb.ponte()); est(r.msg, r.ok);
+  };
+  if (pt.url && pt.chave) window.HubWeb.testarPonte(pt).then((r) => est(r.msg, r.ok));
+})();

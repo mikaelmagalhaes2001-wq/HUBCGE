@@ -231,9 +231,9 @@
       q = q || {};
       let out = [];
       const pads = q.url ? [].concat(q.url) : null;
-      if (pads && pads.some((p) => ehJms(p.replace(/\*/g, 'x')))) {
+      if (pads) {
         out = Array.from(abasVirtuais.values()).filter((t) => pads.some((p) => casaPadrao(p, t.url)));
-      } else if (!pads) {
+      } else {
         out = [{ id: 1, windowId: 1, index: 0, url: location.href, title: document.title, status: 'complete', active: true }];
       }
       return comCb(Promise.resolve(out), cb);
@@ -242,8 +242,8 @@
     create(p, cb) {
       p = p || {};
       const url = p.url ? new URL(p.url, ROOT).href : ROOT + 'hub.html';
-      if (ehJms(url) && p.active === false) { // a extensão abria a tela do JMS escondida só para ler/acionar algo: aqui é virtual
-        const t = abaJms(url); t.id = ++proxId; abasVirtuais.set(t.id, t); return comCb(Promise.resolve(t), cb);
+      if (p.active === false) { // a extensão abria a tela (JMS, sorter) escondida só para ler/acionar algo: aqui é virtual
+        const t = abaJms(url); t.id = ++proxId; t.active = false; abasVirtuais.set(t.id, t); return comCb(Promise.resolve(t), cb);
       }
       let w = null; try { w = window.open(url, '_blank', 'noopener'); } catch (_) {}
       return comCb(Promise.resolve({ id: ++proxId, windowId: 1, url, status: 'complete', active: p.active !== false, _w: !!w }), cb);
@@ -293,6 +293,29 @@
     return fetchOrig(input, init);
   }
   window.fetch = fetchWeb;
+
+  // ---------------------------------------------------------------- sorter (rede local) pela ponte do Tailscale
+  // http://10.1.164.9/... (e outros IPs de rede local) → https://<maquina>.<tailnet>.ts.net/__s/... com a chave da ponte
+  const IP_LOCAL = /^http:\/\/(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?(\/|$)/i;
+  const PONTE_K = 'hubPonteSorter';
+  const lerPonte = () => { try { const o = JSON.parse(localStorage.getItem(PONTE_K) || '{}'); return { url: String(o.url || '').trim().replace(/\/+$/, ''), chave: String(o.chave || '').trim() }; } catch (_) { return { url: '', chave: '' }; } };
+  async function fetchSorter(url, init) {
+    const pt = lerPonte();
+    if (!pt.url || !pt.chave) throw new TypeError('Sorter: configure a ponte do Tailscale no site (módulo Token → Ponte do sorter).');
+    const u = new URL(url);
+    init = Object.assign({}, init || {});
+    const h = new Headers(init.headers || {}); h.set('x-hub-chave', pt.chave); h.set('x-sorter-base', u.origin);
+    init.headers = h; delete init.credentials; init.mode = 'cors';
+    return fetchOrig(pt.url + '/__s' + u.pathname + u.search, init);
+  }
+  window.fetch = function (input, init) {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input && input.url;
+    if (url && IP_LOCAL.test(url)) {
+      if (input instanceof Request && !init) init = { method: input.method, headers: input.headers, signal: input.signal };
+      return fetchSorter(url, init);
+    }
+    return fetchWeb(input, init);
+  };
   function vigiarToken(r) {
     if (r.status === 401) return tokenExpirou();
     const ct = r.headers.get('content-type') || '';
@@ -384,6 +407,17 @@
 
   window.HubWeb = {
     ROOT, versao: VERSAO,
+    ponte: lerPonte,
+    salvarPonte: (o) => { try { localStorage.setItem(PONTE_K, JSON.stringify({ url: String(o.url || '').trim().replace(/\/+$/, ''), chave: String(o.chave || '').trim() })); } catch (_) {} },
+    testarPonte: async (o) => {
+      const pt = o || lerPonte();
+      if (!pt.url || !pt.chave) return { ok: false, msg: 'Preencha o endereço e a chave.' };
+      try {
+        const r = await fetchOrig(String(pt.url).replace(/\/+$/, '') + '/__ping', { headers: { 'x-hub-chave': pt.chave }, signal: AbortSignal.timeout(12000) });
+        const j = await r.json().catch(() => ({}));
+        return r.ok ? { ok: true, msg: 'Ponte ok (v' + j.versao + ') · sorter ' + j.sorter + ': ' + j.respostaSorter } : { ok: false, msg: j.msg || 'HTTP ' + r.status };
+      } catch (e) { return { ok: false, msg: 'Sem resposta da ponte. Confira o endereço, se o Tailscale está ligado neste computador e se a ponte está aberta na máquina da empresa. (' + (e && e.message || e) + ')' }; }
+    },
     token: () => tokenAtual,
     salvarToken,
     pedirToken: (motivo) => telaToken(motivo, false),
