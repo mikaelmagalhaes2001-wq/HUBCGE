@@ -63,7 +63,7 @@ export class TraceStore {
       this.rows.clear();
       // carga do dia: páginas em lotes paralelos (4 por vez) até cobrir o início do dia
       const PER = 2000, PAR = 4;
-      let done = false, total = 0;
+      let done = false, total = 0, minT = Infinity;
       for (let page = 1; page <= 200 && !done; page += PAR) { // até 400 mil registros; para antes, ao chegar na 00:00
         const batch = await Promise.all(Array.from({ length: PAR }, (_, k) => fetchTrace(page + k, PER)));
         for (const { data, count } of batch) {
@@ -75,10 +75,11 @@ export class TraceStore {
             if (!Number.isFinite(r.t)) continue;
             this.rows.set(r.id, r);
             if (r.t < oldest) oldest = r.t;
+            if (r.t < minT) minT = r.t;
           }
           if (oldest < since || data.length < PER) done = true;
         }
-        onProgress && onProgress({ rows: this.rows.size, total });
+        onProgress && onProgress({ rows: this.rows.size, total, oldest: minT, done });
         if (page === 1 && opt.onFirst) opt.onFirst();
       }
       this.completo = done;

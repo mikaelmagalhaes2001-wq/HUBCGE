@@ -181,10 +181,30 @@ async function syncBinds(d0) {
   } catch (e) { S.bindErr = e && e.message ? e.message : String(e); }
 }
 
+// Progresso da carga do dia: o sorter entrega do registro mais novo para o mais antigo, então o trecho do dia já lido
+// (da hora do registro mais antigo até agora, sobre 00:00 → agora) mede o avanço de verdade.
+const PG = { t0: 0, pct: 0, rows: 0, oldest: 0 };
+function pgCalc(p, now, d0) {
+  const f = p.oldest && Number.isFinite(p.oldest) ? Math.min(1, Math.max(0, (now - p.oldest) / Math.max(1, now - d0))) : 0;
+  PG.rows = p.rows; PG.oldest = p.oldest; PG.pct = Math.max(PG.pct, Math.min(p.done ? 99 : 95, Math.round(3 + f * 92)));
+}
+function pgInfo(extra) {
+  const el = Date.now() - PG.t0, s = Math.round(el / 1000);
+  const falta = PG.pct >= 12 && PG.pct < 99 ? Math.max(1, Math.round(el / 1000 * (100 - PG.pct) / PG.pct)) : 0;
+  const lido = PG.oldest && Number.isFinite(PG.oldest) ? `lido desde ${hhmm(PG.oldest)} · ` : '';
+  return `<b>${PG.pct}%</b> · ${lido}${fmt(PG.rows)} registros · ${s}s${falta ? ' · faltam ~' + falta + 's' : ''}${extra ? ' · ' + extra : ''}`;
+}
+function bootBar(pct, info) {
+  const bar = $('#bootBar'), box = $('#bootPbar'), inf = $('#bootInfo'); if (!bar) return;
+  box.classList.toggle('ind', pct == null);
+  bar.style.width = pct == null ? '' : pct + '%';
+  if (inf) inf.innerHTML = info || '';
+}
 function partialMsg(n) {
   const el = $('#partialBar'); if (!el) return;
   el.classList.toggle('hidden', !S.partial);
-  if (S.partial) el.innerHTML = `<b>Carregando o histórico do dia…</b> ${fmt(n)} registros lidos. O painel já mostra os dados mais recentes; os totais do dia ficam completos em instantes.`;
+  if (S.partial) el.innerHTML = `<b>Carregando o histórico do dia…</b> ${PG.pct ? PG.pct + '% · ' : ''}${fmt(n)} registros lidos. O painel já mostra os dados mais recentes; os totais do dia ficam completos em instantes.` +
+    `<div class="pbar"><i style="width:${PG.pct || 3}%"></i></div>`;
 }
 function bootMsg(t, err) {
   const el = $('#boot'); if (!el) return;
@@ -204,10 +224,13 @@ async function refresh(force = false) {
     const heavy = force || now - S.heavyAt >= 10000;
     const deep = !force && now - S.deepAt >= 300000;
     let firstDone; const first = new Promise((r) => { firstDone = r; });
+    if (force && !S.lastOk) { PG.t0 = Date.now(); PG.pct = 0; PG.rows = 0; PG.oldest = 0; bootMsg('Conectando ao sorter…'); bootBar(null, 'Abrindo a sessão e pedindo os registros do dia…'); }
     const syncP = store.sync(d0, force, (p) => {
       if (!force) return;
-      setLive('load', `carregando trace… ${fmt(p.rows)} linhas`);
+      pgCalc(p, Date.now(), d0);
+      setLive('load', `carregando trace… ${PG.pct}% · ${fmt(p.rows)} linhas`);
       bootMsg(`Carregando o dia do sorter… ${fmt(p.rows)} registros`);
+      bootBar(PG.pct, pgInfo());
       partialMsg(p.rows);
     }, { deep, per: heavy ? 1000 : 300, onFirst: firstDone });
     syncP.catch(() => {});
@@ -222,13 +245,14 @@ async function refresh(force = false) {
     if (force && !S.lastOk) {
       // primeira carga: mostra o painel assim que chegam os registros mais novos; o histórico do dia termina em segundo plano
       await Promise.race([first, syncP]);
+      bootMsg('Carregando equipamentos, lotes e plano…'); bootBar(Math.max(PG.pct, 90), pgInfo('equipamentos e plano'));
       await others;
       S.partial = true; partialMsg(store.rows.size);
       $('#boot').classList.add('hidden');
       render();
     }
     await Promise.all([syncP, others]);
-    if (S.partial) { S.partial = false; partialMsg(0); }
+    if (S.partial) { S.partial = false; PG.pct = 100; partialMsg(0); }
     setRowsProvider(store.list.filter((r) => r.t >= d0), d0, store.completo); // o bot recebe a lista nova mesmo com o painel oculto
     if (heavy) S.heavyAt = now;
     if (deep) S.deepAt = now;
