@@ -41,6 +41,10 @@ if ($modo -eq 'instalar') {
   New-Item -Force $chaveRun -ErrorAction SilentlyContinue | Out-Null
   Set-ItemProperty -Path $chaveRun -Name $nomeInicio -Value $comando
   Write-Host '  Instalado: abre sozinho (escondido) sempre que o Windows iniciar.'
+  # o app Ponte do Sorter - Casa 1.3 tambem usa a porta 8790 (e abre escondido com o Windows): sai da frente
+  $app = Get-Process -Name PonteSorterCasa -ErrorAction SilentlyContinue
+  if ($app) { $app | Stop-Process -Force -ErrorAction SilentlyContinue; Write-Host '  App Ponte do Sorter - Casa encerrado (a ligacao com o site agora e feita por este arquivo).' }
+  Remove-ItemProperty -Path $chaveRun -Name 'PonteSorterCasa' -ErrorAction SilentlyContinue
   Parar-Copias
   Start-Sleep -Milliseconds 800
   Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`""
@@ -56,7 +60,11 @@ if ($modo -eq 'instalar') {
   }
   $chave = (Get-Content $arq -Raw).Trim()
   Write-Host "  Versao da ligacao: $($r.versao)"
-  if ($r.versao -ne '1.4.1') { Write-Host '  ATENCAO: esta e uma versao antiga. Feche o app Ponte do Sorter - Casa (icone perto do relogio > Sair) e rode este arquivo de novo.' -ForegroundColor Red }
+  if ($r.versao -ne '1.4.1') {
+    Write-Host '  ATENCAO: ainda e uma versao antiga na porta 8790.' -ForegroundColor Red
+    try { $d = Get-NetTCPConnection -LocalPort 8790 -State Listen -ErrorAction Stop | Select-Object -First 1; $pr = Get-Process -Id $d.OwningProcess; Write-Host "  Quem esta segurando a porta: $($pr.ProcessName) (PID $($pr.Id)) $($pr.Path)" -ForegroundColor Red } catch { }
+    Write-Host '  Feche esse programa (Gerenciador de Tarefas) e rode este arquivo de novo.' -ForegroundColor Red
+  }
   $copiou = $false; try { Set-Clipboard -Value $chave; $copiou = $true } catch { }
   Write-Host '  Ligacao ativa em http://127.0.0.1:8790' -ForegroundColor Green
   if ($r.respostaSorter -like 'HTTP*') { Write-Host "  Sorter respondendo pelo Tailscale ($($r.respostaSorter))." -ForegroundColor Green }
