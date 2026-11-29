@@ -298,7 +298,7 @@
   // http://10.1.164.9/... (e outros IPs de rede local) → https://<maquina>.<tailnet>.ts.net/__s/... com a chave da ponte
   const IP_LOCAL = /^http:\/\/(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?(\/|$)/i;
   const PONTE_K = 'hubPonteSorter';
-  const lerPonte = () => { try { const o = JSON.parse(localStorage.getItem(PONTE_K) || '{}'); return { url: String(o.url || 'http://127.0.0.1:8790').trim().replace(/\/+$/, ''), chave: String(o.chave || '').trim() }; } catch (_) { return { url: 'http://127.0.0.1:8790', chave: '' }; } };
+  const lerPonte = () => { try { const o = JSON.parse(localStorage.getItem(PONTE_K) || '{}'); return { url: String(o.url || 'http://127.0.0.1:8791').trim().replace(/\/+$/, '').replace(/^(https?:\/\/(127\.0\.0\.1|localhost)):8790$/i, '$1:8791'), chave: String(o.chave || '').trim() }; } catch (_) { return { url: 'http://127.0.0.1:8791', chave: '' }; } };
   async function fetchSorter(url, init) {
     const pt = lerPonte();
     if (!pt.url || !pt.chave) throw new TypeError('Sorter: abra o app "Ponte do Sorter - Casa", clique em "Copiar chave do site" e cole no módulo Token → Ponte do sorter.');

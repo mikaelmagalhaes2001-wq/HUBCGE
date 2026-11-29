@@ -38,3 +38,5 @@ Na máquina da empresa nada muda.
 No seu computador (com o Tailscale da ponte conectado), dê dois cliques em `ponte-sorter/PONTE-SITE.cmd` **uma vez**.
 Ele instala a ligação com o site, que passa a abrir escondida sempre que o Windows inicia, e já copia a chave.
 No site: **Token → Ponte do sorter** → cole a chave → **Salvar e testar**. Para remover: `PONTE-SITE.cmd remover`.
+
+Observação: o `PONTE-SITE.cmd` usa a porta **8791** (o app PonteSorterCasa usa a 8790), para as duas não brigarem.

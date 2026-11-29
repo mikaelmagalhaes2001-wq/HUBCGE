@@ -24,13 +24,13 @@ jobs:
           if (-not $run) { throw 'nao gravou o inicio automatico' }
           Write-Host "Inicio automatico: $run"
           $k = (Get-Content "$env:LOCALAPPDATA\PonteSorterCasa\chave-do-site.txt" -Raw).Trim()
-          $r = Invoke-RestMethod -Uri http://127.0.0.1:8790/__ping -Headers @{ 'x-hub-chave' = $k }
+          $r = Invoke-RestMethod -Uri http://127.0.0.1:8791/__ping -Headers @{ 'x-hub-chave' = $k }
           $r | ConvertTo-Json
           if (-not $r.ok) { throw 'a ligacao nao ficou rodando depois de fechar o cmd' }
           cmd /c "`"$cmd`" remover < NUL"
           Start-Sleep -Seconds 2
           if ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').PonteSorterSite) { throw 'nao removeu' }
-          try { Invoke-RestMethod -Uri http://127.0.0.1:8790/__ping -Headers @{ 'x-hub-chave' = $k } -TimeoutSec 3; throw 'continuou rodando' } catch { if ($_.Exception.Message -eq 'continuou rodando') { throw } }
+          try { Invoke-RestMethod -Uri http://127.0.0.1:8791/__ping -Headers @{ 'x-hub-chave' = $k } -TimeoutSec 3; throw 'continuou rodando' } catch { if ($_.Exception.Message -eq 'continuou rodando') { throw } }
           Write-Host 'OK: instala, roda escondido, inicia com o Windows e remove.'
       - name: Testar o app da casa (abre e a ligação com o site responde)
         shell: pwsh
