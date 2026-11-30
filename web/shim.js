@@ -14,6 +14,8 @@
 
   const SCRIPT = document.currentScript && document.currentScript.src;
   const ROOT = new URL('../', SCRIPT || location.href).href; // raiz do site (a pasta acima de /web/)
+  // acesso por usuário/grupo: o auth.js é carregado já aqui (antes dos scripts da página) e esconde a tela até saber quem entrou
+  try { if (document.readyState === 'loading' && !/\/web\/bg\.html/.test(location.pathname)) document.write('<script src="' + ROOT + 'web/auth.js"><\/script>'); } catch (_) {}
   const PROXY = ROOT + 'api/proxy?u=';
   const CTX = (window === top ? 'page' : 'frame') + ':' + Math.random().toString(36).slice(2) + Date.now().toString(36);
   const IS_BG = /\/web\/bg\.html(\?|#|$)/.test(location.pathname + location.search);
@@ -287,6 +289,7 @@
       }
       delete init.credentials; delete init.mode; delete init.referrer; delete init.referrerPolicy;
       const r = await fetchOrig(PROXY + encodeURIComponent(url), init);
+      if (r.status === 401 && r.headers.get('x-hub-auth')) { try { (window.top.HubAuth || window.HubAuth).irLogin(); } catch (_) { location.href = ROOT + 'login.html'; } return r; }   // a sessão do Hub acabou
       if (/jtjms-br\.com/i.test(url)) vigiarToken(r);
       return r;
     }

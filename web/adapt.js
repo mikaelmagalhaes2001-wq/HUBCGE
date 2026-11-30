@@ -21,8 +21,9 @@
   const lim = (v, a, b) => Math.min(b, Math.max(a, v));
   const ler = () => { try { const v = localStorage.getItem(K); if (!v || v === 'auto') return 'auto'; const n = parseFloat(v); return n > 0 ? lim(n, 0.5, 1.8) : 'auto'; } catch (_) { return 'auto'; } };
   const gravar = (v) => { try { localStorage.setItem(K, v === 'auto' ? 'auto' : String(v)); } catch (_) {} };
-  // desenho pensado para ~1700 px de largura: abaixo disso diminui (até 72%); acima de 1920 px aumenta (até 160%, TV)
-  const auto = (W) => W < 700 ? 1 : W <= 1920 ? lim(W / 1700, 0.72, 1) : lim(W / 1920, 1, 1.6);
+  // as telas foram desenhadas para ~1920 px de largura. Notebook com Windows em 125%/150% fica com 1536/1280 px: encolhe na mesma proporção
+  // (1536 px -> 80%, 1280 px -> 67%), no mínimo 65%; acima de 1920 px aumenta (até 160%, TV); celular não muda.
+  const auto = (W) => W < 700 ? 1 : W <= 1920 ? lim(W / 1920, 0.65, 1) : lim(W / 1920, 1, 1.6);
   let z = 1;
   function aplicar() {
     const W = window.innerWidth, pref = ler();

@@ -2,6 +2,8 @@
 // O navegador não pode chamar o gateway do JMS (e alguns serviços) de outro domínio: falta CORS e o JMS confere Origin/Referer.
 // Esta função repassa a chamada como a extensão fazia (Origin/Referer do JMS), só para os destinos da lista abaixo.
 // O token vai no cabeçalho "authtoken" da própria chamada; nada é guardado aqui.
+import { bancoOk, segredoOk, sessaoDe } from '../lib-server/auth.mjs';
+
 const DESTINOS = [
   { re: /(^|\.)jtjms-br\.com$/i, origem: 'https://jmsbr.jtjms-br.com' },
   { re: /^consultadanfe\.com$/i },
@@ -21,6 +23,9 @@ const erro = (status, msg) => new Response(JSON.stringify({ code: status, msg })
 
 async function repassar(request) {
   const aqui = new URL(request.url);
+  // só usuários logados no Hub usam o proxy (sem isso ele seria um repassador aberto para o JMS e demais serviços)
+  if (!bancoOk() || !segredoOk()) return new Response(JSON.stringify({ code: 503, msg: 'Sistema de usuários não configurado.' }), { status: 503, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  if (!(await sessaoDe(request).catch(() => null))) return new Response(JSON.stringify({ code: 401, msg: 'Faça login no Hub CGE.' }), { status: 401, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-hub-auth': 'required' } });
   const bruto = aqui.searchParams.get('u');
   if (!bruto) return erro(400, 'Falta o parâmetro u (endereço de destino).');
   let alvo; try { alvo = new URL(bruto); } catch { return erro(400, 'Endereço de destino inválido.'); }

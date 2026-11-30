@@ -6,6 +6,9 @@
   "functions": {
     "api/proxy.mjs": {
       "maxDuration": 60
+    },
+    "api/auth.mjs": {
+      "maxDuration": 20
     }
   },
   "headers": [

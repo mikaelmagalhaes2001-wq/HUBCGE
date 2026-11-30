@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entrar · Hub CGE</title>
+<style>
+:root{--bg:#eef1f5;--card:#fff;--ink:#1d2733;--mute:#5d6b7a;--line:#d5dce4;--brand:#c8102e;--bad:#b00020;--ok:#15803d}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1720;--card:#1a2431;--ink:#eef2f5;--mute:#a9b6c3;--line:#33414f;--bad:#ff8a9b;--ok:#4ade80}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.cx{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px 24px;box-shadow:0 14px 40px rgba(0,0,0,.14)}
+.marca{display:flex;align-items:center;gap:12px;margin-bottom:16px}.marca i{width:42px;height:42px;border-radius:10px;background:var(--brand);display:grid;place-items:center;color:#fff;font:700 15px system-ui;font-style:normal}.marca b{display:block;font-size:18px}.marca span{color:var(--mute);font-size:13px}
+label{display:block;margin-top:12px;font-weight:600;font-size:13px}input{display:block;width:100%;margin-top:4px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--ink);font-size:16px}input:focus{outline:2px solid var(--brand);outline-offset:1px}
+button{width:100%;margin-top:18px;padding:12px;border:0;border-radius:9px;background:var(--brand);color:#fff;font-size:15px;font-weight:700;cursor:pointer}button:disabled{opacity:.6;cursor:wait}
+.er{color:var(--bad);min-height:1.3em;margin-top:10px;font-size:13.5px}.nota{color:var(--mute);font-size:13px;margin:0 0 6px}
+.passos{background:rgba(127,127,127,.12);border-radius:10px;padding:12px 14px 12px 30px;font-size:13.5px;margin:10px 0 0}.passos code{background:rgba(127,127,127,.2);padding:1px 5px;border-radius:4px}
+[hidden]{display:none!important}
+</style></head>
+<body>
+<main class="cx">
+  <div class="marca"><i>J&amp;T</i><div><b>Hub CGE</b><span>Análises JMS · acesso por usuário</span></div></div>
+
+  <form id="fLogin" hidden autocomplete="on">
+    <label>Usuário<input id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label>Senha<input id="lSenha" name="password" type="password" autocomplete="current-password" required></label>
+    <button type="submit" id="bLogin">Entrar</button>
+  </form>
+
+  <form id="fPrimeiro" hidden autocomplete="off">
+    <p class="nota"><b>Primeiro acesso.</b> Crie o administrador do sistema. É preciso o código de configuração (variável <code>SETUP_CODE</code> na Vercel).</p>
+    <label>Código de configuração<input id="pCod" type="password" autocomplete="off" required></label>
+    <label>Seu nome<input id="pNome" autocomplete="name" required></label>
+    <label>Usuário (letras minúsculas e números)<input id="pUser" autocapitalize="none" spellcheck="false" required></label>
+    <label>Senha (8 ou mais caracteres)<input id="pSenha" type="password" autocomplete="new-password" required></label>
+    <label>Repita a senha<input id="pRep" type="password" autocomplete="new-password" required></label>
+    <button type="submit" id="bPrimeiro">Criar administrador e entrar</button>
+  </form>
+
+  <div id="config" hidden>
+    <p class="nota"><b>O sistema de usuários ainda não está configurado.</b> Falta, na Vercel (projeto → Settings):</p>
+    <ol class="passos" id="passos"></ol>
+  </div>
+  <div class="er" id="er" role="alert"></div>
+</main>
+<script>
+(function () {
+  const $ = (i) => document.getElementById(i), er = (m) => { $('er').textContent = m || ''; };
+  const raiz = location.pathname.replace(/[^/]*$/, '');
+  const api = raiz + 'api/auth';
+  const proximo = () => { const n = new URLSearchParams(location.search).get('next') || ''; return /^[a-z0-9\/_.-]+\.html(\?[^#]*)?$/i.test(n) && !n.startsWith('/') && !n.includes('..') ? raiz + n : raiz + 'hub.html'; };
+  const post = async (a, o) => {
+    const r = await fetch(api + '?a=' + a, { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(o) });
+    return { ok: r.ok, j: await r.json().catch(() => ({})) };
+  };
+  (async () => {
+    let e;
+    try { e = await (await fetch(api + '?a=estado', { cache: 'no-store' })).json(); }
+    catch (_) { er('Não consegui falar com o servidor. Confira a internet e recarregue.'); return; }
+    if (!e.banco || !e.segredo || (!e.configurado && !e.codigo)) {
+      const p = [];
+      if (!e.banco) p.push('Conectar um banco <b>Neon</b>: aba <b>Storage → Create Database → Neon</b> e ligar ao projeto (cria a variável <code>DATABASE_URL</code>).');
+      if (!e.segredo) p.push('Variável <code>AUTH_SECRET</code>: um texto aleatório de 32+ caracteres (ex.: gere em um gerenciador de senhas).');
+      if (!e.configurado && !e.codigo) p.push('Variável <code>SETUP_CODE</code>: um código de 8+ caracteres, usado só para criar o primeiro administrador.');
+      $('passos').innerHTML = p.map((x) => '<li>' + x + '</li>').join('') + '<li>Depois de salvar, faça <b>Redeploy</b> e recarregue esta página.</li>';
+      $('config').hidden = false; if (e.erroBanco) er('Erro do banco: ' + e.erroBanco); return;
+    }
+    if (e.erroBanco) { er('Erro do banco: ' + e.erroBanco); return; }
+    // já tem sessão? vai direto
+    try { const m = await fetch(api + '?a=me', { credentials: 'same-origin', cache: 'no-store' }); if (m.ok) { location.replace(proximo()); return; } } catch (_) {}
+    if (!e.configurado) { $('fPrimeiro').hidden = false; $('pCod').focus(); } else { $('fLogin').hidden = false; $('lUser').focus(); }
+  })();
+
+  $('fLogin').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); er(''); $('bLogin').disabled = true;
+    try {
+      const { ok, j } = await post('login', { user: $('lUser').value, senha: $('lSenha').value });
+      if (!ok) { er(j.msg || 'Não foi possível entrar.'); $('lSenha').select(); return; }
+      location.replace(proximo());
+    } catch (_) { er('Sem conexão com o servidor.'); } finally { $('bLogin').disabled = false; }
+  });
+  $('fPrimeiro').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); er('');
+    if ($('pSenha').value !== $('pRep').value) return er('As senhas não são iguais.');
+    $('bPrimeiro').disabled = true;
+    try {
+      const { ok, j } = await post('primeiro', { codigo: $('pCod').value, nome: $('pNome').value, user: $('pUser').value, senha: $('pSenha').value });
+      if (!ok) { er(j.msg || 'Não foi possível criar o administrador.'); return; }
+      location.replace(proximo());
+    } catch (_) { er('Sem conexão com o servidor.'); } finally { $('bPrimeiro').disabled = false; }
+  });
+})();
+</script>
+</body></html>

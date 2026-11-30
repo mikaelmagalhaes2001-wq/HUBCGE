@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Administração · Hub CGE</title>
+<script src="web/auth.js"></script>
+<style>
+:root{--bg:#eef1f5;--card:#fff;--ink:#1d2733;--mute:#5d6b7a;--line:#d5dce4;--brand:#c8102e;--bad:#b00020;--ok:#15803d;--soft:#f4f6f9}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1720;--card:#1a2431;--ink:#eef2f5;--mute:#a9b6c3;--line:#33414f;--bad:#ff8a9b;--ok:#4ade80;--soft:#202c3a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:#1d2733;color:#fff;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-bottom:3px solid var(--brand)}header b{font-size:17px}header a{color:#fff;opacity:.85;text-decoration:none;font-size:13px;border:1px solid #3d5066;padding:5px 10px;border-radius:7px}header .esp{flex:1}
+main{max-width:1100px;margin:0 auto;padding:18px 14px 40px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:18px}h2{margin:0 0 4px;font-size:17px}.sub{color:var(--mute);margin:0 0 12px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
+.tab{overflow-x:auto}.tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--soft)}.tag.admin{background:#c8102e22;color:var(--brand)}.tag.off{background:#b0002022;color:var(--bad)}
+button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:8px;padding:6px 12px}button.p{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:700}button.d{color:var(--bad)}button:disabled{opacity:.5;cursor:default}
+.acoes{display:flex;gap:6px;flex-wrap:wrap}
+dialog{border:0;border-radius:14px;padding:20px;max-width:430px;width:calc(100% - 28px);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.4)}dialog::backdrop{background:rgba(15,23,32,.65)}
+dialog h3{margin:0 0 6px}dialog label{display:block;margin-top:11px;font-weight:600;font-size:13px}dialog input,dialog select{display:block;width:100%;margin-top:4px;padding:9px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:15px}
+dialog .ck{display:flex;align-items:center;gap:8px;font-weight:500}dialog .ck input{width:auto;margin:0}dialog .f{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}.er{color:var(--bad);min-height:1.3em;margin-top:8px}
+.cat{margin:14px 0 6px;font-weight:700;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.mat{display:grid;grid-template-columns:minmax(0,1fr) 92px 92px 92px;align-items:center;border-bottom:1px solid var(--line);padding:6px 4px}.mat.cab{font-size:12px;color:var(--mute);text-transform:uppercase;font-weight:700;border-bottom:2px solid var(--line)}
+.mat > :not(:first-child){text-align:center}.mat input{width:19px;height:19px;accent-color:var(--brand);cursor:pointer}.mat input:disabled{cursor:default;opacity:.55}
+.barra{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}.msg{color:var(--ok);font-weight:600}
+@media (max-width:640px){.mat{grid-template-columns:minmax(0,1fr) 60px 60px 60px}th:nth-child(4),td:nth-child(4){display:none}}
+</style></head>
+<body>
+<header><b>Administração</b><span class="esp"></span><a href="hub.html">← Voltar ao Hub</a></header>
+<main>
+  <section>
+    <h2>Usuários</h2><p class="sub">Crie quem pode entrar, defina o grupo e troque senhas. Desativar ou trocar a senha derruba as sessões abertas da pessoa.</p>
+    <div class="barra" style="margin:0 0 10px"><button class="p" id="novo">+ Novo usuário</button><span class="msg" id="msgU"></span></div>
+    <div class="tab"><table><thead><tr><th>Usuário</th><th>Nome</th><th>Grupo</th><th>Situação</th><th></th></tr></thead><tbody id="lista"></tbody></table></div>
+  </section>
+  <section>
+    <h2>Telas por grupo</h2><p class="sub">Marque o que cada grupo pode ver. O administrador vê tudo. Todos os usuários sempre veem o Hub e o Token. A mudança vale na próxima vez que a pessoa abrir uma tela.</p>
+    <div id="matriz"></div>
+    <div class="barra"><button class="p" id="salvarG">Salvar telas dos grupos</button><span class="msg" id="msgG"></span><span class="er" id="erG" style="margin:0"></span></div>
+  </section>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="fU" autocomplete="off">
+  <h3 id="dT">Novo usuário</h3>
+  <label>Usuário (login)<input id="uLogin" autocapitalize="none" spellcheck="false" required></label>
+  <label>Nome<input id="uNome" required></label>
+  <label>Grupo<select id="uGrupo"></select></label>
+  <label>Senha <span id="dicaS" style="font-weight:400;color:var(--mute)"></span><input id="uSenha" type="text" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
+  <label class="ck"><input type="checkbox" id="uTrocar" checked> Pedir para a pessoa trocar a senha no primeiro acesso</label>
+  <label class="ck"><input type="checkbox" id="uAtivo" checked> Usuário ativo</label>
+  <div class="er" id="uEr"></div>
+  <div class="f"><button type="button" id="uCancel">Cancelar</button><button class="p" type="submit" id="uOk">Salvar</button></div>
+</form></dialog>
+
+<script>
+(function () {
+  const $ = (i) => document.getElementById(i);
+  const raiz = location.pathname.replace(/[^/]*$/, ''), api = raiz + 'api/auth';
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+  const chamar = async (a, corpo) => {
+    const r = await fetch(api + '?a=' + a, corpo === undefined ? { credentials: 'same-origin', cache: 'no-store' } : { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+    const j = await r.json().catch(() => ({})); if (r.status === 401) { window.HubAuth.irLogin(); throw new Error('login'); }
+    if (!r.ok) throw new Error(j.msg || 'Erro ' + r.status); return j;
+  };
+  let nomes = {}, usuarios = [], cat = [], grupos = {};
+  const bip = (el, m, t) => { el.textContent = m; setTimeout(() => { if (el.textContent === m) el.textContent = ''; }, t || 4000); };
+
+  async function carregarUsuarios() {
+    const j = await chamar('usuarios'); usuarios = j.usuarios; nomes = j.grupos;
+    $('uGrupo').innerHTML = Object.keys(nomes).map((g) => '<option value="' + g + '">' + esc(nomes[g]) + '</option>').join('');
+    $('lista').innerHTML = usuarios.map((u) => '<tr><td><b>' + esc(u.login) + '</b></td><td>' + esc(u.nome) + '</td><td><span class="tag ' + (u.grupo === 'admin' ? 'admin' : '') + '">' + esc(nomes[u.grupo] || u.grupo) + '</span></td><td>' +
+      (u.ativo ? '<span class="tag">ativo</span>' : '<span class="tag off">desativado</span>') + (u.trocarSenha ? ' <span class="tag">senha provisória</span>' : '') + '</td><td><div class="acoes"><button data-e="' + esc(u.login) + '">Editar / senha</button><button class="d" data-x="' + esc(u.login) + '">Apagar</button></div></td></tr>').join('') || '<tr><td colspan="5">Nenhum usuário.</td></tr>';
+  }
+  async function carregarGrupos() {
+    const j = await chamar('grupos'); grupos = j.grupos; cat = j.catalogo; nomes = j.nomes;
+    const cols = Object.keys(nomes);
+    let h = '<div class="mat cab"><span>Tela</span>' + cols.map((g) => '<span>' + esc(nomes[g]) + '</span>').join('') + '</div>', ult = '';
+    for (const m of cat) {
+      if (m.cat !== ult) { ult = m.cat; h += '<div class="cat">' + esc(ult) + '</div>'; }
+      h += '<label class="mat"><span>' + esc(m.nome) + '</span>' + cols.map((g) => g === 'admin' ? '<span><input type="checkbox" checked disabled title="O administrador vê tudo"></span>' :
+        '<span><input type="checkbox" data-g="' + g + '" data-m="' + m.id + '"' + ((grupos[g] || []).includes(m.id) ? ' checked' : '') + '></span>').join('') + '</label>';
+    }
+    $('matriz').innerHTML = h;
+  }
+  $('salvarG').onclick = async () => {
+    const novo = {}; document.querySelectorAll('#matriz input[data-g]').forEach((c) => { (novo[c.dataset.g] = novo[c.dataset.g] || []); if (c.checked) novo[c.dataset.g].push(c.dataset.m); });
+    $('salvarG').disabled = true; $('erG').textContent = '';
+    try { await chamar('grupos-salvar', { grupos: novo }); bip($('msgG'), 'Salvo.'); } catch (e) { $('erG').textContent = e.message; } finally { $('salvarG').disabled = false; }
+  };
+
+  function abrir(u) {
+    $('dT').textContent = u ? 'Editar ' + u.login : 'Novo usuário';
+    $('uLogin').value = u ? u.login : ''; $('uLogin').disabled = !!u; $('uNome').value = u ? u.nome : ''; $('uGrupo').value = u ? u.grupo : 'producao';
+    $('uSenha').value = ''; $('uTrocar').checked = true; $('uAtivo').checked = u ? u.ativo : true; $('uEr').textContent = '';
+    $('dicaS').textContent = u ? '(deixe em branco para manter a atual)' : '';
+    $('uSenha').placeholder = u ? 'nova senha (opcional)' : 'senha inicial (mínimo 8 caracteres)'; $('uSenha').required = !u;
+    $('dlg').showModal(); (u ? $('uNome') : $('uLogin')).focus();
+  }
+  $('novo').onclick = () => abrir(null);
+  $('uCancel').onclick = () => $('dlg').close();
+  $('lista').onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.e) abrir(usuarios.find((u) => u.login === b.dataset.e));
+    else if (b.dataset.x && confirm('Apagar o usuário "' + b.dataset.x + '"? Isso não pode ser desfeito.')) {
+      try { await chamar('usuario-apagar', { login: b.dataset.x }); await carregarUsuarios(); bip($('msgU'), 'Usuário apagado.'); } catch (er) { alert(er.message); }
+    }
+  };
+  $('fU').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); $('uOk').disabled = true; $('uEr').textContent = '';
+    try {
+      const corpo = { login: $('uLogin').value, nome: $('uNome').value, grupo: $('uGrupo').value, ativo: $('uAtivo').checked, trocarSenha: $('uTrocar').checked };
+      if ($('uSenha').value) corpo.senha = $('uSenha').value;
+      await chamar('usuario', corpo); $('dlg').close(); await carregarUsuarios(); bip($('msgU'), 'Usuário salvo.');
+    } catch (e) { $('uEr').textContent = e.message; } finally { $('uOk').disabled = false; }
+  });
+  Promise.resolve(window.HubAuth.pronto).then(() => Promise.all([carregarUsuarios(), carregarGrupos()])).catch((e) => { if (e.message !== 'login') alert(e.message); });
+})();
+</script>
+</body></html>

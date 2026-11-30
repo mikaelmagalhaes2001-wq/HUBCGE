@@ -16,7 +16,7 @@
 })();
 
 /* menu inicial: ícones (os mesmos do menu lateral), busca, favoritos e usados há pouco */
-(function () {
+(window.HubAuth ? window.HubAuth.aplicado : Promise.resolve()).then(function () {   // site: espera tirar os módulos que o grupo não vê
   const cartoes = Array.from(document.querySelectorAll('.hm'));
   if (!cartoes.length) return;
   const ler = k => { try { const v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
@@ -58,4 +58,4 @@
   });
   window.addEventListener('pageshow', atalhos);
   atalhos(); busca.focus({ preventScroll: true });
-})();
+});

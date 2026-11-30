@@ -40,3 +40,20 @@ Ele instala a ligação com o site, que passa a abrir escondida sempre que o Win
 No site: **Token → Ponte do sorter** → cole a chave → **Salvar e testar**. Para remover: `PONTE-SITE.cmd remover`.
 
 O site tenta a porta 8790 e, se não houver resposta, a 8791.
+
+## Usuários, senhas e grupos (admin, pcp, produção)
+Todas as telas e o proxy só funcionam com login. Os usuários ficam num banco **Neon** (Postgres) ligado à Vercel; as senhas são guardadas com hash (scrypt) e a sessão é um cookie assinado de 12 h.
+
+### Configurar (uma vez)
+1. Vercel → projeto → **Storage → Create Database → Neon** e ligar ao projeto (a Vercel cria a variável `DATABASE_URL`).
+2. **Settings → Environment Variables** (Production): 
+   - `AUTH_SECRET`: texto aleatório com 32+ caracteres (assina as sessões);
+   - `SETUP_CODE`: código de 8+ caracteres, usado só uma vez para criar o primeiro administrador.
+3. **Deployments → Redeploy**.
+4. Abra o site: aparece **Primeiro acesso**. Informe o `SETUP_CODE`, seu nome, usuário e senha. As tabelas são criadas sozinhas.
+
+### Uso
+- **Administração** (menu lateral, só admin): criar, editar, desativar e apagar usuários, trocar senhas e marcar **quais telas cada grupo vê** (PCP e Produção). Mudou, vale na próxima tela que a pessoa abrir.
+- Todo usuário vê o Hub e o Token. O primeiro acesso de um usuário novo pede a troca da senha provisória.
+- Desativar ou trocar a senha derruba as sessões abertas. Sempre existe pelo menos um administrador ativo.
+- O que cada pessoa enxerga de dados do JMS continua sendo o que o token JMS dela permite: o grupo controla as **telas**, não o JMS.
