@@ -8,9 +8,13 @@
   if (window.JMSProg) return;
   const JMS = 'gw.jtjms-br.com';
   const CALMA = 1500, FICA = 4000, LENTA = 20000;
+  // A barra NÃO aparece a cada atualização automática: só na carga inicial da tela, quando ela é grande (GRANDE consultas ou mais de
+  // DEMORA ms), ou quando o módulo avisa que está numa tarefa longa (JMSProg.etapa) ou mostra a própria barra de progresso.
+  const GRANDE = 12, DEMORA = 6000, JANELA_INICIAL = 25000;
+  const carregadoEm = Date.now(), JANELA_RAJADA = 3000;   // "grande" = muitas consultas disparadas nos primeiros 3 s, ou uma consulta que demora
   const BARRAS = ['barra', 'smfProgBarra'];                    // barras próprias dos módulos (largura em %)
   let abertas = new Map(), feitas = 0, falhas = 0, inicio = 0, parouEm = 0, seq = 0;
-  let informado = null, caixa = null, relogio = null, dispensado = false;
+  let informado = null, caixa = null, relogio = null, dispensado = false, mostrando = false, inicialFeito = false, rajada = 0;
 
   const nf = (n) => Number(n || 0).toLocaleString('pt-BR');
   const tempo = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s'; };
@@ -42,11 +46,22 @@
     return null;
   }
 
+  function deveMostrar(agora) {
+    if (informado || daTela() !== null) return true;                         // tarefa longa avisada pelo módulo
+    if (inicialFeito) return false;                                           // depois da carga inicial: atualizações automáticas não aparecem
+    const maisAntiga = abertas.size ? Math.min.apply(null, Array.from(abertas.values())) : agora;
+    return rajada >= GRANDE || agora - maisAntiga > DEMORA;                   // carga inicial grande, ou alguma consulta demorando
+  }
   function desenhar() {
     // quem informou o total e parou de informar não prende a barra
     if (informado && !abertas.size && Date.now() - informado.em > 60000) { informado = null; talvezParar(); }
     const agora = Date.now(), lendo = abertas.size > 0 || !!informado || (parouEm && agora - parouEm < CALMA);
     if (!inicio) return parar();
+    if (!inicialFeito && agora - carregadoEm > JANELA_INICIAL) inicialFeito = true;
+    if (!mostrando && deveMostrar(agora)) mostrando = true;
+    if (inicialFeito && !informado && daTela() === null) mostrando = false;
+    if (!mostrando && !lendo && parouEm && agora - parouEm >= CALMA) inicialFeito = true;   // a 1ª leitura terminou sem ser grande: o resto são atualizações
+    if (!mostrando) { if (caixa) caixa.hidden = true; return; }
     if (!montar()) return;
     let texto, detalhe, pct = null, classe = '';
     const contagem = () => [feitas ? nf(feitas) + (feitas === 1 ? ' consulta respondida' : ' consultas respondidas') : '', abertas.size ? nf(abertas.size) + ' aguardando' : '', falhas ? nf(falhas) + (falhas === 1 ? ' falhou' : ' falharam') : ''].filter(Boolean).join(' · ');
@@ -57,7 +72,7 @@
       const maisAntiga = Math.min.apply(null, Array.from(abertas.values()).concat([agora]));
       if (agora - maisAntiga > LENTA) detalhe += ' · o JMS está demorando a responder';
     } else {
-      if (agora - parouEm > CALMA + FICA) { inicio = 0; return parar(); }
+      if (agora - parouEm > CALMA + FICA) { inicio = 0; inicialFeito = true; mostrando = false; return parar(); }
       classe = falhas ? 'falha' : 'ok'; pct = 100;
       texto = falhas ? 'Leitura do JMS terminou com consultas que falharam' : 'Leitura do JMS concluída';
       detalhe = contagem() + ' · ' + tempo(parouEm - inicio);
@@ -76,12 +91,12 @@
   function parar() { if (relogio) { clearInterval(relogio); relogio = null; } if (caixa) caixa.hidden = true; }
   function ligar() {
     const agora = Date.now();
-    if (!inicio || (parouEm && agora - parouEm >= CALMA)) { inicio = agora; feitas = 0; falhas = 0; dispensado = false; }
+    if (!inicio || (parouEm && agora - parouEm >= CALMA)) { inicio = agora; feitas = 0; falhas = 0; dispensado = false; mostrando = false; rajada = 0; }
     parouEm = 0;
     if (!relogio) relogio = setInterval(desenhar, 300);
   }
   const talvezParar = () => { if (!abertas.size && !informado) parouEm = Date.now(); };
-  function abrir() { ligar(); const id = ++seq; abertas.set(id, Date.now()); return id; }
+  function abrir() { ligar(); const id = ++seq; abertas.set(id, Date.now()); if (Date.now() - inicio <= JANELA_RAJADA) rajada++; return id; }
   function fechar(id, falhou) { if (!abertas.delete(id)) return; if (falhou === true) falhas++; else if (falhou === false) feitas++; talvezParar(); }
 
   window.JMSProg = {

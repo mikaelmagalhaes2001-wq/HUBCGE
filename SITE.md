@@ -45,12 +45,12 @@ O site tenta a porta 8790 e, se não houver resposta, a 8791.
 Todas as telas e o proxy só funcionam com login. Os usuários ficam num banco **Neon** (Postgres) ligado à Vercel; as senhas são guardadas com hash (scrypt) e a sessão é um cookie assinado de 12 h.
 
 ### Configurar (uma vez)
-1. Vercel → projeto → **Storage → Create Database → Neon** e ligar ao projeto (a Vercel cria a variável `DATABASE_URL`).
-2. **Settings → Environment Variables** (Production): 
+1. Vercel → projeto → **Storage → Create Database → Neon** e ligar ao projeto (a Vercel cria `DATABASE_URL`).
+2. **Settings → Environment Variables** (Production e Preview):
    - `AUTH_SECRET`: texto aleatório com 32+ caracteres (assina as sessões);
-   - `SETUP_CODE`: código de 8+ caracteres, usado só uma vez para criar o primeiro administrador.
-3. **Deployments → Redeploy**.
-4. Abra o site: aparece **Primeiro acesso**. Informe o `SETUP_CODE`, seu nome, usuário e senha. As tabelas são criadas sozinhas.
+   - `ADMIN_USER` e `ADMIN_PASSWORD` (e, se quiser, `ADMIN_NAME`): o primeiro administrador é criado sozinho com isso, só enquanto não existe nenhum usuário. Depois de entrar, troque a senha no próprio sistema; a variável `ADMIN_PASSWORD` pode ser apagada.
+   - (alternativa) `SETUP_CODE`: código de 8+ caracteres para criar o administrador pela tela de primeiro acesso.
+3. **Deployments → Redeploy**. As tabelas do banco são criadas sozinhas.
 
 ### Uso
 - **Administração** (menu lateral, só admin): criar, editar, desativar e apagar usuários, trocar senhas e marcar **quais telas cada grupo vê** (PCP e Produção). Mudou, vale na próxima tela que a pessoa abrir.

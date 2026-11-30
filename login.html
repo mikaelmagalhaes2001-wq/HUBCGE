@@ -53,11 +53,11 @@ button{width:100%;margin-top:18px;padding:12px;border:0;border-radius:9px;backgr
     let e;
     try { e = await (await fetch(api + '?a=estado', { cache: 'no-store' })).json(); }
     catch (_) { er('Não consegui falar com o servidor. Confira a internet e recarregue.'); return; }
-    if (!e.banco || !e.segredo || (!e.configurado && !e.codigo)) {
+    if (!e.banco || !e.segredo || (!e.configurado && !e.codigo && !e.adminEnv)) {
       const p = [];
       if (!e.banco) p.push('Conectar um banco <b>Neon</b>: aba <b>Storage → Create Database → Neon</b> e ligar ao projeto (cria a variável <code>DATABASE_URL</code>).');
       if (!e.segredo) p.push('Variável <code>AUTH_SECRET</code>: um texto aleatório de 32+ caracteres (ex.: gere em um gerenciador de senhas).');
-      if (!e.configurado && !e.codigo) p.push('Variável <code>SETUP_CODE</code>: um código de 8+ caracteres, usado só para criar o primeiro administrador.');
+      if (!e.configurado && !e.codigo && !e.adminEnv) p.push('Primeiro administrador: variáveis <code>ADMIN_USER</code> e <code>ADMIN_PASSWORD</code> (ele é criado sozinho), ou <code>SETUP_CODE</code> (8+ caracteres) para criar pela tela de primeiro acesso.');
       $('passos').innerHTML = p.map((x) => '<li>' + x + '</li>').join('') + '<li>Depois de salvar, faça <b>Redeploy</b> e recarregue esta página.</li>';
       $('config').hidden = false; if (e.erroBanco) er('Erro do banco: ' + e.erroBanco); return;
     }

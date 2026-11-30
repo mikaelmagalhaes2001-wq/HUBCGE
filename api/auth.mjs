@@ -22,8 +22,9 @@ async function handler(request) {
   }
   if (acao === 'estado') {
     let configurado = false, banco = A.bancoOk();
+    if (banco && A.segredoOk()) { try { await A.semearAdmin(); } catch (_) { /* o erro aparece abaixo, ao contar os usuários */ } }
     if (banco) { try { configurado = (await A.totalUsers()) > 0; } catch (e) { return json(200, { banco: true, segredo: A.segredoOk(), configurado: false, erroBanco: String(e.message || e).slice(0, 200) }); } }
-    return json(200, { banco, segredo: A.segredoOk(), configurado, codigo: !!process.env.SETUP_CODE });
+    return json(200, { banco, segredo: A.segredoOk(), configurado, codigo: !!process.env.SETUP_CODE, adminEnv: !!(process.env.ADMIN_USER && process.env.ADMIN_PASSWORD) });
   }
   if (!A.bancoOk() || !A.segredoOk()) return erro(503, 'Sistema de usuários ainda não configurado (banco Neon e AUTH_SECRET). Veja SITE.md.');
 
@@ -50,6 +51,7 @@ async function handler(request) {
       } catch (e) { await A.liberarSetup(); throw e; }
     }
     if (acao === 'login' && post) {
+      await A.semearAdmin().catch(() => {});
       const login = A.normLogin(corpo.user), ip = A.ipDe(request);
       if (!(await A.limitar('ip:' + ip, 20, 900)) || !(await A.limitar('user:' + login, 8, 900))) return erro(429, 'Muitas tentativas. Espere 15 minutos e tente de novo.');
       const u = A.loginOk(login) ? await A.getUser(login, true) : null;

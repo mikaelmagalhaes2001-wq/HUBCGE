@@ -98,6 +98,20 @@ export async function apagarUser(login) { await garantirEsquema(); await sql('de
 export const totalUsers = async () => { await garantirEsquema(); return Number((await sql('select count(*)::int as n from hub_usuarios'))[0].n) || 0; };
 export async function listarUsers() { await garantirEsquema(); return (await sql('select * from hub_usuarios order by login')).map(deLinha); }
 export const publico = (u) => ({ login: u.login, nome: u.nome, grupo: u.grupo, ativo: u.ativo !== false, trocarSenha: !!u.trocarSenha, criado: u.criado || 0 });
+// Primeiro administrador criado sozinho a partir das variáveis ADMIN_USER / ADMIN_PASSWORD (secretas, só na Vercel; nada disso fica no código).
+// Só age enquanto não existe nenhum usuário; depois de criado, trocar a senha no sistema vale e a variável pode ser apagada.
+let ja = false;
+export async function semearAdmin() {
+  if (ja) return false;
+  const login = normLogin(process.env.ADMIN_USER), senha = String(process.env.ADMIN_PASSWORD || '');
+  if (!loginOk(login) || !senhaForte(senha)) return false;
+  if ((await totalUsers()) > 0) { ja = true; return false; }
+  if (!(await reservarSetup())) return false;
+  try {
+    await salvarUser({ login, nome: String(process.env.ADMIN_NAME || login).slice(0, 80), grupo: 'admin', hash: await hashSenha(senha), ativo: true, ver: 0, trocarSenha: false });
+    ja = true; return true;
+  } catch (e) { await liberarSetup(); throw e; }
+}
 // primeiro acesso: só uma instância consegue "reservar" a criação do administrador
 export async function reservarSetup() { await garantirEsquema(); return (await sql(`insert into hub_config (k, v) values ('setup', '1') on conflict (k) do nothing returning k`)).length > 0; }
 export async function liberarSetup() { await garantirEsquema(); await sql(`delete from hub_config where k = 'setup'`); }
