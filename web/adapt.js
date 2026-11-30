@@ -18,16 +18,57 @@
   if (!ehTopo) return;
 
   const K = 'hubZoom', raiz = document.documentElement;
+  const RAIZ_SITE = new URL('../', document.currentScript && document.currentScript.src || location.href).href;
+
+  // ---------- instalável (PWA) e travado na horizontal quando instalado; barras do navegador do celular
+  try {
+    const h = document.head || document.documentElement, mk = (t, o) => { const e = document.createElement(t); Object.assign(e, o); h.appendChild(e); return e; };
+    if (!document.querySelector('link[rel="manifest"]')) mk('link', { rel: 'manifest', href: RAIZ_SITE + 'site.webmanifest' });
+    if (!document.querySelector('link[rel="apple-touch-icon"]')) mk('link', { rel: 'apple-touch-icon', href: RAIZ_SITE + 'icons/icon192.png' });
+    for (const [n, c] of [['mobile-web-app-capable', 'yes'], ['apple-mobile-web-app-capable', 'yes'], ['apple-mobile-web-app-title', 'Hub CGE'], ['theme-color', '#1d2733']]) if (!document.querySelector('meta[name="' + n + '"]')) mk('meta', { name: n, content: c });
+  } catch (_) {}
+
+  // ---------- celular (toque + tela pequena): o Hub só funciona com o aparelho deitado (horizontal)
+  const toque = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  const celular = !!toque && Math.min(screen.width, screen.height) <= 600;
+  const LARG_CELULAR = 1180;   // largura "de desktop" usada com o celular deitado: o layout completo, encolhido para caber
+  let metaVp = document.querySelector('meta[name="viewport"]');
+  if (!metaVp) { metaVp = document.createElement('meta'); metaVp.name = 'viewport'; (document.head || document.documentElement).appendChild(metaVp); }
+  const vpPadrao = metaVp.getAttribute('content') || 'width=device-width, initial-scale=1';
+  const deitado = () => (window.matchMedia ? matchMedia('(orientation: landscape)').matches : innerWidth > innerHeight);
+  function pedirGirar(sim) {
+    let d = document.getElementById('hubGirar');
+    if (!sim) { if (d) d.remove(); raiz.classList.remove('girar'); return; }
+    raiz.classList.add('girar');
+    if (d) return;
+    d = document.createElement('div'); d.id = 'hubGirar'; d.setAttribute('role', 'alert');
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    d.innerHTML = '<div class="gi"><div class="tel" aria-hidden="true"></div><b>Gire o celular para a horizontal</b><p>O Hub CGE funciona somente com a tela deitada.</p>' +
+      (document.fullscreenEnabled ? '<button type="button">Entrar em tela cheia</button>' : '') +
+      (ios ? '<small>Dica: no Safari, toque em Compartilhar → Adicionar à Tela de Início e abra pelo ícone.</small>' : '') + '</div>';
+    const bt = d.querySelector('button');
+    if (bt) bt.addEventListener('click', async () => { try { await raiz.requestFullscreen(); } catch (_) {} try { await screen.orientation.lock('landscape'); } catch (_) {} });
+    (document.body || raiz).appendChild(d);
+  }
+  function ajustarCelular() {
+    if (!celular) return;
+    raiz.classList.add('is-celular');
+    const ok = deitado();
+    metaVp.setAttribute('content', ok ? 'width=' + LARG_CELULAR + ', viewport-fit=cover' : vpPadrao + ', viewport-fit=cover');
+    if (document.body) pedirGirar(!ok); else document.addEventListener('DOMContentLoaded', () => pedirGirar(!deitado()), { once: true });
+    try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (_) {}   // Android: vale em tela cheia / app instalado
+  }
   const lim = (v, a, b) => Math.min(b, Math.max(a, v));
   const ler = () => { try { const v = localStorage.getItem(K); if (!v || v === 'auto') return 'auto'; const n = parseFloat(v); return n > 0 ? lim(n, 0.5, 1.8) : 'auto'; } catch (_) { return 'auto'; } };
   const gravar = (v) => { try { localStorage.setItem(K, v === 'auto' ? 'auto' : String(v)); } catch (_) {} };
   // as telas foram desenhadas para ~1920 px de largura. Notebook com Windows em 125%/150% fica com 1536/1280 px: encolhe na mesma proporção
   // (1536 px -> 80%, 1280 px -> 67%), no mínimo 65%; acima de 1920 px aumenta (até 160%, TV); celular não muda.
-  const auto = (W) => W < 700 ? 1 : W <= 1920 ? lim(W / 1920, 0.65, 1) : lim(W / 1920, 1, 1.6);
+  const auto = (W) => (celular || window.HUB_SEM_ZOOM) ? 1 : W < 700 ? 1 : W <= 1920 ? lim(W / 1920, 0.65, 1) : lim(W / 1920, 1, 1.6);
   let z = 1;
   function aplicar() {
+    ajustarCelular();   // troca o viewport antes de medir a largura
     const W = window.innerWidth, pref = ler();
-    z = Math.round((pref === 'auto' ? auto(W) : pref) * 100) / 100;
+    z = Math.round((window.HUB_SEM_ZOOM ? 1 : (pref === 'auto' ? auto(W) : pref)) * 100) / 100;
     raiz.style.setProperty('--z', String(z));
     raiz.style.zoom = z === 1 ? '' : String(z);
     raiz.classList.toggle('is-phone', W < 700);
@@ -37,6 +78,9 @@
   aplicar();
   let tm = null;
   window.addEventListener('resize', () => { clearTimeout(tm); tm = setTimeout(aplicar, 120); });
+  window.addEventListener('orientationchange', () => { clearTimeout(tm); tm = setTimeout(aplicar, 300); });   // iOS informa as medidas novas com atraso
+  try { matchMedia('(orientation: landscape)').addEventListener('change', () => { clearTimeout(tm); tm = setTimeout(aplicar, 150); }); } catch (_) {}
+  if (celular) document.addEventListener('touchend', () => { try { if (deitado() && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (_) {} }, { once: true, passive: true });
 
   // ---------- seletor "Tela" no menu lateral + atalhos
   const OPCOES = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75];

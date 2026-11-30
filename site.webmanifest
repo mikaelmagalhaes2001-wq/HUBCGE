@@ -1,0 +1,31 @@
+{
+  "name": "Hub CGE · Análises JMS",
+  "short_name": "Hub CGE",
+  "description": "Hub de análise do JMS para o CGE (J&T).",
+  "start_url": "hub.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#1d2733",
+  "theme_color": "#1d2733",
+  "icons": [
+    {
+      "src": "icons/icon192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
