@@ -12,7 +12,7 @@ const semAcento = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[�
 const ST = { 0: 'Planejado', 1: 'Programado', 2: 'Carregando', 3: 'Em trânsito', 4: 'Concluído', 5: 'Cancelado' };
 // colunas: [título, função que lê o registro do JMS]
 const COLS = [
-  ['Tarefa', (r) => r.shipmentNo], ['Rota', (r) => r.shipmentSimpleName || r.shipmentName || r.lineSimpleName],
+  ['Tipo', (r) => (r.__sec ? 'Secundária' : 'Principal')], ['Tarefa', (r) => r.shipmentNo], ['Rota', (r) => r.shipmentSimpleName || r.shipmentName || r.lineSimpleName],
   ['Origem', (r) => [r.startCode, r.startName].filter(Boolean).join(' · ')], ['Destino', (r) => [r.endCode, r.endName].filter(Boolean).join(' · ')],
   ['Placa', (r) => r.plateNumber], ['Semirreboque', (r) => [r.trailerNumber, r.plateNumberTwo, r.plateNumberTwo2].filter(Boolean).join(' / ')],
   ['Motorista', (r) => r.driverName], ['Contato', (r) => r.driverContact], ['Transportadora', (r) => r.carrierName],
@@ -40,7 +40,7 @@ async function fetchJms(url, init) {
 const opApi = () => ({ fetch: fetchJms, signal: ctrl && ctrl.signal, log: () => {}, pausa: 150 });
 
 // em que dia a viagem "carregou/saiu": qualquer um destes horários caindo no dia escolhido
-const CAMPOS_DIA = [['actualDepartureTime', 'saída real'], ['actuallockTime', 'lacre'], ['startSignTime', 'check-in'], ['plannedDepartureTime', 'partida planejada']];
+const CAMPOS_DIA = [['actualDepartureTime', 'saída real'], ['actuallockTime', 'lacre'], ['lockTime', 'lacre'], ['loadStartTime', 'início da carga'], ['startSignTime', 'check-in'], ['plannedDepartureTime', 'partida planejada']];
 const noDia = (r, dia) => { for (const [k, nome] of CAMPOS_DIA) if (String(r[k] || '').slice(0, 10) === dia) return nome; return ''; };
 
 const URL_IMG = /^(https?:)?\/\/\S+$|^\/\S+\.(jpe?g|png|webp|gif)(\?\S*)?$/i;
@@ -65,12 +65,14 @@ async function enriquecer(token, base) {
       if (!fila.length && !ativos) return fim();
       while (ativos < 3 && fila.length) { const r = fila.shift(); ativos++; (async () => {
         try { // quantidade carregada na base de origem: linhas "carga" (loadingTypeName 1) da própria base
-          const rows = await new C.SaidaCargaApi(token, opApi()).pagina(r.shipmentNo, 1), R = Array.isArray(rows) ? rows : (rows && rows.records) || [];
+          const lerCarga = (api) => api.pagina(r.shipmentNo, 1).then((x) => (Array.isArray(x) ? x : (x && x.records) || []));
+          let R = r.__sec ? await lerCarga(new C.SaidaGetApi(token, 'tmsBranchTrackingDetail/loading/scan/list', 'brancTaskTrackSearchView', opApi())) : await lerCarga(new C.SaidaCargaApi(token, opApi()));
+          if (r.__sec && !R.some((x) => String(x.loadingTypeName) === '1')) R = R.concat(await lerCarga(new C.SaidaCargaApi(token, opApi())).catch(() => []));   // secundária: a carga também pode estar no endpoint das principais
           const c = R.filter((x) => String(x.loadingTypeName) === '1' && String(x.scanNetworkCode) === String(base)), soma = (k) => c.reduce((a, x) => a + (Number(x[k]) || 0), 0);
           r.__carga = { qtd: c.length ? soma('scanWaybillNum') : 0, sacas: c.length ? soma('scanPackageNum') : 0, ini: c.map((x) => x.scanStartTime).filter(Boolean).sort()[0] || '', fim: c.map((x) => x.scanEndTime).filter(Boolean).sort().pop() || '', linhas: R };
         } catch (e) { r.__cargaErro = String((e && e.message) || e); }
         try { // selo ("Selo info"): scanType 3 = lacrado, 4 = deslacrado
-          const d = await new C.SaidaGetApi(token, 'trackingDeatil/locking/scan/page', 'monitoringSearchView', opApi()).pagina(r.shipmentNo, 1), R = (d && d.records) || (Array.isArray(d) ? d : []);
+          const d = await new C.SaidaGetApi(token, r.__sec ? 'tmsBranchTrackingDetail/locking/scan/page' : 'trackingDeatil/locking/scan/page', r.__sec ? 'brancTaskTrackSearchView' : 'monitoringSearchView', opApi()).pagina(r.shipmentNo, 1), R = (d && d.records) || (Array.isArray(d) ? d : []);
           const lac = R.filter((x) => String(x.scanType) === '3');
           r.__selo = { num: [...new Set(lac.map((x) => x.billCode).filter(Boolean))].join(', ') || '—', por: lac.map((x) => x.scanUser).filter(Boolean)[0] || '', quando: lac.map((x) => x.scanTime).filter(Boolean)[0] || '', fotos: fotosDe(R), brutos: R };
         } catch (e) { r.__seloErro = String((e && e.message) || e); }
@@ -92,7 +94,15 @@ async function consultar() {
     log(`Viagens com origem ${base}, ${ini.slice(0, 10)} a ${fim.slice(0, 10)} (o dia escolhido fica no meio).`);
     const api = new C.SaidaListaApi(token, opApi());
     const regs = await api.lote({ ini, fim, startCode: base });
-    const unicas = [...new Map(regs.map((r) => [r.shipmentNo, r])).values()];
+    let sec = [];
+    try {   // viagens SECUNDÁRIAS (distribuição): lista própria do JMS, por data de saída
+      sec = await new C.SecundariaListaApi(token, opApi()).lote({ ini: dia + ' 00:00:00', fim: dia + ' 23:59:59' });
+      const ehCge = String(base) === String(C.CFG.CGE_COD);
+      sec = sec.filter((r) => String(r.startCode) === String(base) || (ehCge && /\bCGE\b/i.test([r.startName, r.shipmentName, r.shipmentSimpleName].join(' '))));
+      sec.forEach((r) => { r.__sec = true; r.actuallockTime = r.actuallockTime || r.lockTime; r.plannedArrivalTime = r.plannedArrivalTime || r.estimateArrivalTime; });
+      log(`${sec.length} viagem(ns) secundária(s) de ${base} no dia.`);
+    } catch (e) { log('Viagens secundárias não lidas: ' + String((e && e.message) || e)); }
+    const unicas = [...new Map(regs.concat(sec).map((r) => [r.shipmentNo, r])).values()];
     log(`${unicas.length} viagem(ns) da origem no período.`);
     const mostrarCanc = $('vgCanc').checked;
     lista = unicas.filter((r) => {
@@ -158,11 +168,11 @@ async function detalhes(i) {
   $('vgDet').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   try {
     const token = await lerToken(); ctrl = new AbortController();
-    const d = await new C.SaidaDetalheApi(token, { ...opApi(), esperas: [2] }).pagina(r.shipmentNo, 1);
-    const ps = ((d.shipmentDetail || {}).tmsShipmentStopVOList || []).slice().sort((a, b) => (a.sortNum || 0) - (b.sortNum || 0));
+    const d = r.__sec ? await new C.SaidaGetApi(token, 'tmsBranchTrackingDetail/operate/record/list', 'brancTaskTrackSearchView', { ...opApi(), esperas: [2] }).pagina(r.shipmentNo, 1) : await new C.SaidaDetalheApi(token, { ...opApi(), esperas: [2] }).pagina(r.shipmentNo, 1);
+    const ps = r.__sec ? [] : ((d.shipmentDetail || {}).tmsShipmentStopVOList || []).slice().sort((a, b) => (a.sortNum || 0) - (b.sortNum || 0));
     if (selecionada !== i) return;
     const H = [['sortNum', '#'], ['networkCode', 'Unidade'], ['plannedArrivalTime', 'Chegada plan.'], ['actualArrivalTime', 'Chegada real'], ['plannedDepartureTime', 'Saída plan.'], ['actualDepartureTime', 'Saída real'], ['loadStartTime', 'Início carga'], ['loadEndTime', 'Fim carga'], ['lockTime', 'Lacre'], ['unlockTime', 'Deslacre'], ['mileage', 'Km']];
-    $('vgParadas').innerHTML = ps.length ? '<div class="rolar"><table><thead><tr>' + H.map((h) => `<th>${h[1]}</th>`).join('') + '</tr></thead><tbody>' +
+    $('vgParadas').innerHTML = r.__sec ? 'Rota secundária: veja a hora de cada operação nos dados do selo e da carga acima.' : ps.length ? '<div class="rolar"><table><thead><tr>' + H.map((h) => `<th>${h[1]}</th>`).join('') + '</tr></thead><tbody>' +
       ps.map((p) => '<tr>' + H.map(([k]) => `<td>${esc(/Time$/.test(k) ? dh(p[k]) : (p[k] == null || p[k] === '' ? '—' : p[k]))}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>' : 'O JMS não devolveu paradas para esta viagem.';
   } catch (e) { if (selecionada === i) $('vgParadas').textContent = 'Não consegui ler as paradas: ' + String((e && e.message) || e); }
 }
