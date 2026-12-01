@@ -1,0 +1,41 @@
+# Testa tools/sync-local.ps1 num Windows: pasta local -> repositorio remoto (um bare local faz o papel do GitHub).
+name: Teste da sincronizacao local
+on:
+  push:
+    paths: ['tools/**', '.github/workflows/sync-local-teste.yml']
+  workflow_dispatch:
+jobs:
+  teste:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sincronizar uma pasta de teste duas vezes
+        shell: pwsh
+        run: |
+          $base = Join-Path $env:RUNNER_TEMP 'sync'; New-Item -ItemType Directory -Force $base | Out-Null
+          $pasta = Join-Path $base 'PainelCGE1234'; $bare = Join-Path $base 'remoto.git'
+          New-Item -ItemType Directory -Force $pasta | Out-Null
+          git init --bare $bare | Out-Null
+          Set-Content (Join-Path $pasta 'hub.html') 'versao 1'
+          Set-Content (Join-Path $pasta 'planilha.xlsx') 'nao deve subir'
+          New-Item -ItemType Directory -Force (Join-Path $pasta 'sorter') | Out-Null
+          Set-Content (Join-Path $pasta 'sorter\api.js') 'console.log(1)'
+          $script = Resolve-Path tools\sync-local.ps1
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Pasta $pasta -Remoto $bare -Ramo 'local/painelcge' -UmaVez
+          if ($LASTEXITCODE -ne 0) { throw 'primeira sincronizacao falhou' }
+          Set-Content (Join-Path $pasta 'hub.html') 'versao 2'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Pasta $pasta -Remoto $bare -Ramo 'local/painelcge' -UmaVez
+          if ($LASTEXITCODE -ne 0) { throw 'segunda sincronizacao falhou' }
+          $log = (git --git-dir=$bare log local/painelcge --format=%s) 
+          Write-Host "commits no remoto:"; $log
+          if (($log | Measure-Object).Count -ne 2) { throw "esperava 2 commits, vieram $(($log | Measure-Object).Count)" }
+          $arqs = git --git-dir=$bare ls-tree -r --name-only local/painelcge
+          Write-Host "arquivos no remoto:"; $arqs
+          if ($arqs -contains 'planilha.xlsx') { throw 'a planilha subiu (devia estar ignorada)' }
+          if (-not ($arqs -contains 'sorter/api.js')) { throw 'subpasta nao subiu' }
+          $v2 = git --git-dir=$bare show local/painelcge:hub.html
+          if ($v2 -ne 'versao 2') { throw "conteudo errado: $v2" }
+          # sem mudancas: nao pode criar commit vazio
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $script -Pasta $pasta -Remoto $bare -Ramo 'local/painelcge' -UmaVez
+          if ((git --git-dir=$bare log local/painelcge --format=%s | Measure-Object).Count -ne 2) { throw 'criou commit sem mudanca' }
+          Write-Host 'OK: sincronizacao funcionando (2 envios, planilha ignorada, sem commit vazio).'
