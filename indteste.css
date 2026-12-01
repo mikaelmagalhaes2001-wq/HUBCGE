@@ -138,3 +138,34 @@
 .cal-gr button.dentro{background:#fde3e7;border-radius:0}.cal-gr button.ini,.cal-gr button.fim{background:#C8102E;color:#fff;font-weight:700}.cal-gr button.hoje:not(.ini):not(.fim){box-shadow:inset 0 0 0 1px #C8102E}
 .phres h3{margin:6px 0 10px;font-size:16px;border-bottom:2px solid #1E2A38;padding-bottom:5px}.phres h3 small{font-weight:400;color:#B45309;margin-left:8px;font-size:12px}
 @media (max-width:700px){.phcal{padding:46px 8px 12px}.cal-mes{width:100%}}
+
+/* tabelas de números da aba Phillipe */
+.phsec{background:#fff;border:1px solid #D5DCE5;border-radius:8px;margin:0 0 16px;padding:12px 14px}
+.phsec header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:2px}.phsec h3{margin:0;font-size:15px;border:0;padding:0}
+.phb{height:30px;padding:0 14px;border:1px solid #c4ccd5;background:#fff;border-radius:6px;font-weight:600;cursor:pointer;font-size:12.5px}.phb:hover{border-color:#C8102E;color:#C8102E}
+.phn{margin:2px 0 8px;font-size:12px;color:#5F6E7C}
+.phtab{overflow:auto;max-height:70vh;border:1px solid #E6ECF3;border-radius:6px}
+.phtab table{border-collapse:collapse;width:100%;font-size:12.5px;white-space:nowrap}
+.phtab th{position:sticky;top:0;z-index:2;background:#1E2A38;color:#fff;text-align:left;padding:7px 9px;font-weight:600;font-size:11.5px}.phtab th small{display:block;font-weight:400;opacity:.75}
+.phtab td{padding:6px 9px;border-bottom:1px solid #EEF2F6}.phtab td.n{text-align:right;font-variant-numeric:tabular-nums}
+.phtab tr.cons td{background:#F4F6F9;font-weight:700}.phtab tr:hover td{background:#F7F9FC}
+.phtab td.cok{background:#dcfce7;color:#166534}.phtab td.cno{background:#fee2e2;color:#991b1b}.phtab td.vz{color:#9aa7b4}
+.phtab.cruz .fx{position:sticky;left:0;z-index:1;background:#fff;min-width:260px;font-weight:600}.phtab.cruz th.fx{z-index:3;background:#1E2A38}
+.phtab tr.grp td{background:#E6ECF3;font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;position:sticky;left:0}
+.phfil{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}.phfil input,.phfil select{height:34px;padding:0 10px;border:1px solid #D5DCE5;border-radius:6px;font:inherit;font-size:13px;background:#fff}.phfil input{min-width:280px;flex:1}
+.phdet{margin:10px 0}.phdet>summary{cursor:pointer;font-weight:700;padding:8px 2px;color:#1E2A38}
+
+/* ajustes de formato das tabelas da aba Phillipe */
+.phtab{max-height:none}                                   /* tabelas 1 e 2 mostram tudo; quem rola é a página */
+#phCompleta .phtab{max-height:72vh}                       /* só a completa (centenas de linhas) rola por dentro */
+.phtab th{white-space:normal;line-height:1.25;vertical-align:bottom;max-width:150px}
+.phtab th.fx,.phtab td.fx{white-space:nowrap}
+.phsec:first-child .phtab td:first-child{position:sticky;left:0;background:#fff;font-weight:600;z-index:1}
+.phsec:first-child .phtab tr.cons td:first-child{background:#F4F6F9}
+.phtab tbody tr:nth-child(even) td:not(.cok):not(.cno){background-color:#FAFBFC}.phtab tbody tr.cons td{background-color:#F4F6F9}.phtab tr.grp td{background-color:#E6ECF3}
+.phtab.cruz tbody tr:nth-child(even) td.fx{background:#FAFBFC}.phtab.cruz tr.grp td.fx,.phtab.cruz tr.grp td{background:#E6ECF3}
+.phfil{display:grid;grid-template-columns:minmax(220px,1fr) auto;gap:10px;align-items:center}.phfil select{width:auto;min-width:200px}
+@media (max-width:760px){.phfil{grid-template-columns:1fr}.phfil select{width:100%}}
+.phsec header{flex-wrap:wrap}.phres>h3{margin-top:14px}
+.phdet[open]>summary{margin-bottom:8px;border-bottom:1px solid #D5DCE5}
+.phcal{overflow:hidden}

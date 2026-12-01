@@ -488,6 +488,76 @@ async function aplicarFaixa() {
   gerar();
 }
 const br2 = d => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
+/* ---- tabelas de números da aba Phillipe: (1) por dia, (2) dias × indicadores, (3) completa ---- */
+const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const diaSem = d => DSEM[new Date(d + 'T12:00:00').getDay()];
+const brFull = d => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
+const exato = (tipo, v) => (v === null || v === undefined ? '—' : tipo === 'pct' ? (v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%' : tipo === 'ppm' ? Math.round(v * 1e6).toLocaleString('pt-BR') : tipo === 'min' ? duracao(v) : Math.round(v).toLocaleString('pt-BR'));
+const brutoNum = (tipo, v) => (v === null || v === undefined ? '' : String(tipo === 'pct' ? +(v * 100).toFixed(4) : tipo === 'ppm' ? Math.round(v * 1e6) : tipo === 'min' ? +v.toFixed(2) : Math.round(v * 100) / 100).replace('.', ','));
+const nomeGrupo = ind => (GRUPOS_TELA().find(g => g.id === ind.grupo) || { nome: ind.grupo }).nome;
+const unidade = tipo => (tipo === 'pct' ? '%' : tipo === 'ppm' ? 'por milhão' : tipo === 'min' ? 'tempo' : 'quantidade');
+const situ = (m, v) => { if (v === null || v === undefined) return 'sem dado'; const ok = dentro(m, v); return ok === null ? 'sem meta' : ok ? 'na meta' : 'fora da meta'; };
+const PHF = { q: '', sit: '' };   // filtros da tabela completa (ficam fora do DOM: a tela é redesenhada durante a leitura)
+function valorDe(ind, d) { const r = leitura(ind, d); return { r, v: r && r.valor !== undefined ? r.valor : null }; }
+// uma linha por indicador × dia (e por indicador × janela consolidada)
+function linhasCompletas() {
+  const L = [];
+  for (const ind of todos()) {
+    const m = metaDo(ind);
+    for (const d of D.dias.concat('MES')) {
+      const { r, v } = valorDe(ind, d);
+      L.push({ d, ind, m, r, v, sit: situ(m, v), area: nomeGrupo(ind) });
+    }
+  }
+  return L;
+}
+function tabelaPorDia() {
+  const I = todos(), vol = I.filter(i => i.tipo === 'qtd'), cab = ['Dia', 'Semana', ...vol.map(i => i.nome), 'Indicadores com número', 'Na meta', 'Fora da meta', 'Sem meta', 'Sem dado', 'Aderência às metas'];
+  const linha = d => {
+    let na = 0, fora = 0, sm = 0, sd = 0, com = 0;
+    I.forEach(ind => { const { v } = valorDe(ind, d), m = metaDo(ind); if (v === null) { sd++; return; } com++; const ok = dentro(m, v); if (ok === null) sm++; else if (ok) na++; else fora++; });
+    return { d, tex: [d === 'MES' ? 'Janela (consolidado)' : brFull(d), d === 'MES' ? D.dias.length + ' dias' : diaSem(d), ...vol.map(i => exato(i.tipo, valorDe(i, d).v)), com, na, fora, sm, sd, na + fora ? exato('pct', na / (na + fora)) : '—'],
+      csv: [d === 'MES' ? 'Janela' : brFull(d), d === 'MES' ? D.dias.length + ' dias' : diaSem(d), ...vol.map(i => brutoNum(i.tipo, valorDe(i, d).v)), com, na, fora, sm, sd, na + fora ? brutoNum('pct', na / (na + fora)) : ''] };
+  };
+  return { cab, linhas: D.dias.map(linha).concat(linha('MES')) };
+}
+function tabelaCruzada() {
+  const cab = ['Área', 'Indicador', 'Meta', ...D.dias.map(brFull), 'Janela (consolidado)'], linhas = [];
+  for (const ind of todos()) {
+    const m = metaDo(ind), cel = d => { const { v } = valorDe(ind, d); return { t: exato(ind.tipo, v), c: v === null ? 'vz' : dentro(m, v) === null ? '' : dentro(m, v) ? 'cok' : 'cno', csv: brutoNum(ind.tipo, v) }; };
+    const dias = D.dias.map(cel), mes = cel('MES');
+    linhas.push({ area: nomeGrupo(ind), ind: ind.nome, meta: m ? m.texto.replace('Meta ', '') : '—', dias, mes });
+  }
+  return { cab, linhas };
+}
+const csvDe = rows => '\ufeff' + rows.map(l => l.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+function baixarCsv(nome, rows) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csvDe(rows)], { type: 'text/csv;charset=utf-8' }));
+  a.download = `indicadores_${D.faixa ? D.faixa.ini + '_' + D.faixa.fim : D.dia}_${nome}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const MAX_LINHAS_TELA = 600;
+function completaFiltrada() { const q = semAcento(PHF.q.trim()); return linhasCompletas().filter(l => (!PHF.sit || l.sit === PHF.sit) && (!q || semAcento([l.ind.nome, l.area, l.d === 'MES' ? 'janela consolidado' : brFull(l.d)].join(' ')).includes(q))); }
+const semAcento = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function corpoCompleta() {
+  const F = completaFiltrada(), mostra = F.slice(0, MAX_LINHAS_TELA);
+  return `<p class="phn">${F.length.toLocaleString('pt-BR')} linha(s)${F.length > MAX_LINHAS_TELA ? ` · mostrando as ${MAX_LINHAS_TELA} primeiras (o CSV leva todas)` : ''}</p><div class="phtab"><table><thead><tr><th>Dia</th><th>Sem.</th><th>Área</th><th>Indicador</th><th>Resultado</th><th>Número</th><th>Unidade</th><th>Numerador</th><th>Denominador</th><th>Meta</th><th>Situação</th><th>Observação</th></tr></thead><tbody>` +
+    mostra.map(l => { const r = l.r || {}; return `<tr class="${l.d === 'MES' ? 'cons' : ''}"><td>${l.d === 'MES' ? 'Janela' : brFull(l.d)}</td><td>${l.d === 'MES' ? '' : diaSem(l.d)}</td><td>${esc(l.area)}</td><td>${esc(l.ind.nome)}</td><td class="n ${l.sit === 'na meta' ? 'cok' : l.sit === 'fora da meta' ? 'cno' : ''}">${esc(exato(l.ind.tipo, l.v))}</td><td class="n">${esc(brutoNum(l.ind.tipo, l.v) || '—')}</td><td>${unidade(l.ind.tipo)}</td><td class="n">${r.num !== undefined && r.num !== null ? Math.round(r.num).toLocaleString('pt-BR') : ''}</td><td class="n">${r.den !== undefined && r.den !== null ? Math.round(r.den).toLocaleString('pt-BR') : ''}</td><td>${l.m ? esc(l.m.texto.replace('Meta ', '')) : '—'}</td><td>${l.sit}</td><td>${esc(l.d === 'MES' ? (r.como || '') : (r.erro ? 'erro: ' + r.erro : ''))}</td></tr>`; }).join('') + '</tbody></table></div>';
+}
+function csvCompleta() {
+  return [['Dia', 'Semana', 'Área', 'Indicador', 'Resultado', 'Número', 'Unidade', 'Numerador', 'Denominador', 'Meta', 'Situação', 'Observação']].concat(completaFiltrada().map(l => { const r = l.r || {}; return [l.d === 'MES' ? 'Janela' : brFull(l.d), l.d === 'MES' ? '' : diaSem(l.d), l.area, l.ind.nome, exato(l.ind.tipo, l.v), brutoNum(l.ind.tipo, l.v), unidade(l.ind.tipo), r.num != null ? Math.round(r.num) : '', r.den != null ? Math.round(r.den) : '', l.m ? l.m.texto.replace('Meta ', '') : '', l.sit, l.d === 'MES' ? (r.como || '') : (r.erro ? 'erro: ' + r.erro : '')]; }));
+}
+function tabelasPhillipe() {
+  const T1 = tabelaPorDia(), T2 = tabelaCruzada();
+  const bt = (k, t) => `<button type="button" class="phb" data-phcsv="${k}">${t}</button>`;
+  const t1 = `<section class="phsec"><header><h3>1 · Números por dia</h3>${bt('dia', 'Baixar CSV')}</header><p class="phn">Uma linha por dia da janela: volumes e quantos indicadores ficaram na meta, fora da meta, sem meta e sem dado.</p><div class="phtab"><table><thead><tr>${T1.cab.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${T1.linhas.map(l => `<tr class="${l.d === 'MES' ? 'cons' : ''}">${l.tex.map((c, i) => `<td class="${i > 1 ? 'n' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`;
+  let ult = '';
+  const t2 = `<section class="phsec"><header><h3>2 · Dias × indicadores</h3>${bt('cruz', 'Baixar CSV')}</header><p class="phn">Cada indicador numa linha e cada dia da janela numa coluna, com o número exato. Verde = na meta, vermelho = fora da meta, cinza = sem dado.</p><div class="phtab cruz"><table><thead><tr><th class="fx">Indicador</th><th>Meta</th>${D.dias.map(d => `<th>${d.slice(8, 10)}/${d.slice(5, 7)}<small>${diaSem(d)}</small></th>`).join('')}<th>Janela</th></tr></thead><tbody>` +
+    T2.linhas.map(l => { const g = l.area !== ult ? `<tr class="grp"><td colspan="${D.dias.length + 3}">${esc(l.area)}</td></tr>` : ''; ult = l.area; return g + `<tr><td class="fx">${esc(l.ind)}</td><td>${esc(l.meta)}</td>${l.dias.map(c => `<td class="n ${c.c}">${esc(c.t)}</td>`).join('')}<td class="n cons ${l.mes.c}">${esc(l.mes.t)}</td></tr>`; }).join('') + '</tbody></table></div></section>';
+  const t3 = `<section class="phsec"><header><h3>3 · Tabela completa</h3>${bt('completa', 'Baixar CSV')}</header><p class="phn">Todas as linhas (indicador × dia, mais a janela consolidada) com resultado, número, numerador, denominador, meta e situação. Serve para filtrar e montar tabela dinâmica no Excel.</p>` +
+    `<div class="phfil"><input id="phQ" type="search" placeholder="Filtrar por indicador, área ou dia (ex.: avaria, 25/11)" value="${esc(PHF.q)}"><select id="phSit"><option value="">Todas as situações</option>${['na meta', 'fora da meta', 'sem meta', 'sem dado'].map(x => `<option value="${x}"${PHF.sit === x ? ' selected' : ''}>${x}</option>`).join('')}</select></div><div id="phCompleta">${corpoCompleta()}</div></section>`;
+  return `<div class="phtabelas">${t1}${t2}${t3}</div>`;
+}
+
 function paginaPhillipe(A) {
   calIniciar();
   const n = CAL.ini && CAL.fim ? diasEntre(CAL.ini, CAL.fim) : 0, m2 = mesMais(CAL.mes, 1), hoje = hojeJms();
@@ -497,7 +567,7 @@ function paginaPhillipe(A) {
   const cal = `<div class="phcal"><button type="button" class="phnav" data-cn="-1" aria-label="Mês anterior">‹</button>${calMes(CAL.mes)}${calMes(m2)}<button type="button" class="phnav" data-cn="1" aria-label="Próximo mês"${m2 >= hoje.slice(0, 7) ? ' disabled' : ''}>›</button></div>`;
   const cab = `<div class="phtop"><h2>Janela de tempo dos indicadores</h2><p>Escolha no calendário o dia inicial e o dia final. Os indicadores são lidos no JMS para todos os dias da janela e mostrados consolidados, com a matriz dia a dia logo abaixo. O dia de hoje ainda está em andamento e fica fora do consolidado.</p></div>`;
   let res = '';
-  if (D && D.faixa) res = `<div class="phres"><h3>Resultado da janela ${esc(faixaNome())} <small>${D.dias.length} dia(s)${D.lendo ? ' · lendo…' : ''}</small></h3>${paginaGeral(A)}${paginaMatriz(A)}</div>`;
+  if (D && D.faixa) res = `<div class="phres"><h3>Resultado da janela ${esc(faixaNome())} <small>${D.dias.length} dia(s)${D.lendo ? ' · lendo…' : ''}</small></h3>${tabelasPhillipe()}<details class="phdet"><summary>Painel de metas e matriz colorida da janela</summary>${paginaGeral(A)}${paginaMatriz(A)}</details></div>`;
   else res = '<p class="pnota">Nenhuma janela aplicada ainda. Escolha o período e clique em <b>Aplicar janela</b>.</p>';
   return `<div class="ph">${cab}${barra}${cal}${res}</div>`;
 }
@@ -537,6 +607,8 @@ function abrirIndicador(id) { indSel = id; const mudou = pagina !== 'ponto'; pag
   corpo.addEventListener('mouseleave', () => { tip.hidden = true; });
   corpo.addEventListener('click', e => {
     tip.hidden = true;
+    const pc = e.target.closest('[data-phcsv]');
+    if (pc) { const k = pc.dataset.phcsv; if (k === 'dia') { const T = tabelaPorDia(); baixarCsv('por_dia', [T.cab].concat(T.linhas.map(l => l.csv))); } else if (k === 'cruz') { const T = tabelaCruzada(); baixarCsv('dias_x_indicadores', [T.cab].concat(T.linhas.map(l => [l.area, l.ind, l.meta, ...l.dias.map(c => c.csv), l.mes.csv]))); } else baixarCsv('completa', csvCompleta()); return; }
     const cd = e.target.closest('[data-cd]'); if (cd) { calDia(cd.dataset.cd); return; }
     const cn = e.target.closest('[data-cn]'); if (cn) { CAL.mes = mesMais(CAL.mes, Number(cn.dataset.cn)); desenhar(); return; }
     const cp = e.target.closest('[data-cp]'); if (cp) { calPreset(cp.dataset.cp); return; }
@@ -546,7 +618,9 @@ function abrirIndicador(id) { indSel = id; const mudou = pagina !== 'ponto'; pag
     const dia = e.target.closest('[data-dia]'); if (dia) { diaSel = dia.dataset.dia; desenhar(); return; }
     const ind = e.target.closest('[data-ind]'); if (ind) abrirIndicador(ind.dataset.ind);
   });
-  corpo.addEventListener('change', e => { if (e.target.id === 'pSoFora') { soFora = e.target.checked; if (soFora) { const A = todos().map(avaliar), f = A.filter(a => a.ok === false); if (f.length && !f.some(a => a.ind.id === indSel)) indSel = f.sort((x, y) => y.gravidade - x.gravidade)[0].ind.id; } desenhar(); } });
+  corpo.addEventListener('input', e => { if (e.target.id === 'phQ') { PHF.q = e.target.value; const c = document.getElementById('phCompleta'); if (c) c.innerHTML = corpoCompleta(); } });
+  corpo.addEventListener('change', e => {
+    if (e.target.id === 'phSit') { PHF.sit = e.target.value; const c = document.getElementById('phCompleta'); if (c) c.innerHTML = corpoCompleta(); return; } if (e.target.id === 'pSoFora') { soFora = e.target.checked; if (soFora) { const A = todos().map(avaliar), f = A.filter(a => a.ok === false); if (f.length && !f.some(a => a.ind.id === indSel)) indSel = f.sort((x, y) => y.gravidade - x.gravidade)[0].ind.id; } desenhar(); } });
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-ind]')) { abrirIndicador(e.target.dataset.ind); return; }
     if (pagina !== 'ponto' || !D || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) return;
