@@ -1,0 +1,28 @@
+/* Viagens por destino · mesma paleta do Hub */
+.vgpage{--nav:#1E2A38;--red:#C8102E;--ok:#15803D;--warn:#B45309;--txt:#1C2733;--mut:#5F6E7C;--lin:#D5DCE5;--card:#F4F6F9;--card2:#E6ECF3;background:var(--card);color:var(--txt);font-family:'Segoe UI',system-ui,sans-serif;min-height:100%}
+.vgtopo{background:var(--nav);border-bottom:4px solid var(--red);padding:14px 22px;color:#fff}.vgtopo h1{margin:0;font-size:20px}.vgtopo p{margin:3px 0 0;font-size:12.5px;color:#B8C4D1}
+.vgmiolo{padding:14px 22px 30px}
+.vgform{background:#fff;border:1px solid var(--lin);border-radius:8px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end}
+.vgform label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--mut)}
+.vgform input,.vgform select{height:36px;padding:0 10px;border:1px solid var(--lin);border-radius:6px;font:14px inherit;background:#fff;color:var(--txt)}
+.vgform input:focus{outline:2px solid var(--red);outline-offset:1px}
+.vgform .chk{flex-direction:row;align-items:center;gap:6px;font-weight:500;height:36px}.vgform .chk input{height:auto}
+.vgform button{height:36px;padding:0 18px;border-radius:6px;border:1px solid #c4ccd5;background:#fff;font-weight:600;cursor:pointer;color:var(--txt)}.vgform button.primary{background:var(--red);border-color:var(--red);color:#fff}.vgform button:disabled{opacity:.55;cursor:wait}
+.vgresumo{margin:14px 0 8px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:13.5px}.vgresumo b{font-size:15px}
+.vgresumo .acoes{margin-left:auto;display:flex;gap:8px}.vgresumo button{height:32px;padding:0 14px;border-radius:6px;border:1px solid #c4ccd5;background:#fff;cursor:pointer;font-weight:600}
+.vgerr{color:#b00020;font-weight:600}
+.vgtab{background:#fff;border:1px solid var(--lin);border-radius:8px;overflow:auto;max-height:68vh}
+.vgtab table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+.vgtab th{position:sticky;top:0;background:var(--nav);color:#fff;text-align:left;padding:8px 10px;font-size:12px;font-weight:600}
+.vgtab td{padding:7px 10px;border-bottom:1px solid var(--card2)}
+.vgtab tr:hover td{background:#f7f9fc}.vgtab tr.sel td{background:#fdeef0}
+.vgtab td.n{text-align:right;font-variant-numeric:tabular-nums}
+.vgtab .tg{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11.5px;font-weight:700;background:var(--card2)}
+.vgtab .tg.s3{background:#dbeafe;color:#1d4ed8}.vgtab .tg.s4{background:#dcfce7;color:#166534}.vgtab .tg.s2{background:#fef3c7;color:#92400e}.vgtab .tg.s5{background:#fee2e2;color:#991b1b}
+.vgtab button{border:1px solid #c4ccd5;background:#fff;border-radius:5px;padding:3px 9px;cursor:pointer;font-size:12px}
+.vgdet{margin-top:14px;background:#fff;border:1px solid var(--lin);border-radius:8px;padding:14px 16px}
+.vgdet h2{margin:0 0 8px;font-size:16px}.vgdet h3{margin:14px 0 6px;font-size:13.5px;color:var(--mut)}
+.vgdet dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 18px;margin:0}.vgdet dt{font-size:11.5px;color:var(--mut)}.vgdet dd{margin:0 0 4px;font-weight:600;word-break:break-word}
+.vgdet table{border-collapse:collapse;font-size:12.5px;width:100%}.vgdet th,.vgdet td{padding:5px 8px;border-bottom:1px solid var(--card2);text-align:left;white-space:nowrap}.vgdet .rolar{overflow:auto}
+.vglog{background:var(--nav);color:#DCE3EC;border-radius:6px;padding:8px 11px;max-height:90px;overflow:auto;font:11.5px Consolas,monospace;white-space:pre-wrap;margin-top:10px}
+@media (max-width:700px){.vgmiolo{padding:12px}.vgform label{flex:1 1 140px}}

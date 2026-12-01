@@ -14,6 +14,7 @@ export const MODULOS = [
   { id: 'prazo', nome: 'Prazo SC→HUB', cat: 'Operação' },
   { id: 'scsc', nome: 'Atraso SC→SC', cat: 'Operação' },
   { id: 'saida', nome: 'Saída de veículos', cat: 'Operação' },
+  { id: 'viagens', nome: 'Viagens por destino', cat: 'Operação' },
   { id: 'backlog', nome: 'Backlog', cat: 'Operação' },
   { id: 'semmov', nome: 'SemMov', cat: 'Operação' },
   { id: 'previsao', nome: 'Previsão de descarga', cat: 'Operação' },
@@ -36,6 +37,6 @@ export const IDS = MODULOS.map((m) => m.id);
 
 // Ponto de partida (o admin ajusta depois no sistema)
 export const PADRAO = {
-  pcp: ['wesley', 'indicadores', 'indteste', 'prazo', 'scsc', 'saida', 'backlog', 'semmov', 'previsao', 'recebtv', 'falha', 'arbitragem', 'avaria', 'extravio', 'radar', 'enc', 'consulta', 'nfe'],
-  producao: ['painel', 'exp', 'registro', 'saida', 'backlog', 'previsao', 'recebtv', 'falha', 'sacas', 'sacasvivo', 'estoque', 'sorter', 'polar', 'sorterdata', 'consulta', 'nfe'],
+  pcp: ['wesley', 'indicadores', 'indteste', 'prazo', 'scsc', 'saida', 'viagens', 'backlog', 'semmov', 'previsao', 'recebtv', 'falha', 'arbitragem', 'avaria', 'extravio', 'radar', 'enc', 'consulta', 'nfe'],
+  producao: ['painel', 'exp', 'registro', 'saida', 'viagens', 'backlog', 'previsao', 'recebtv', 'falha', 'sacas', 'sacasvivo', 'estoque', 'sorter', 'polar', 'sorterdata', 'consulta', 'nfe'],
 };
