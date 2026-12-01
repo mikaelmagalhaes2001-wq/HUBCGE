@@ -13,7 +13,7 @@ param(
   [int]$Espera = 30,
   [switch]$UmaVez, [switch]$Instalar, [switch]$Remover
 )
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'   # o git escreve mensagens normais na saida de erro; o resultado vale pelo $LASTEXITCODE
 $chaveRun = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $nomeRun = 'PainelCGE-SyncGit'
 function Escrever($t, $cor = 'Gray') { Write-Host ((Get-Date).ToString('HH:mm:ss') + '  ' + $t) -ForegroundColor $cor }
 
@@ -35,6 +35,7 @@ function G { & git @args 2>&1 | ForEach-Object { $_.ToString() } }
 if (-not (Test-Path (Join-Path $Pasta '.git'))) {
   G init | Out-Null; G checkout -b $Ramo | Out-Null
   G remote add origin $Remoto | Out-Null
+  if ($LASTEXITCODE -ne 0) { Escrever 'Nao consegui preparar o repositorio local.' 'Red'; exit 1 }
   Escrever "Repositorio criado em $Pasta (ramo $Ramo)." 'Green'
 } else {
   $atual = (G rev-parse --abbrev-ref HEAD) -join ''
