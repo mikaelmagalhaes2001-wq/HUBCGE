@@ -10,12 +10,13 @@ const progresso = (p, m) => { $('barra').style.width = Math.round(p * 100) + '%'
 const n0 = v => (v === null || v === undefined ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 }));
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const mesNome = m => MESES[Number(m.slice(5, 7)) - 1] + '/' + m.slice(0, 4);
-const nomePer = () => (D.mes ? mesNome(D.mes) : 'últimos 30 dias');
-const br = d => (d === 'MES' ? (D.mes ? mesNome(D.mes) : '30 dias') : d.slice(8, 10) + '/' + d.slice(5, 7));
+const faixaNome = () => D.faixa.ini.slice(8, 10) + '/' + D.faixa.ini.slice(5, 7) + ' a ' + D.faixa.fim.slice(8, 10) + '/' + D.faixa.fim.slice(5, 7);
+const nomePer = () => (D.faixa ? faixaNome() : D.mes ? mesNome(D.mes) : 'últimos 30 dias');
+const br = d => (d === 'MES' ? (D.faixa ? faixaNome() : D.mes ? mesNome(D.mes) : '30 dias') : d.slice(8, 10) + '/' + d.slice(5, 7));
 const longo = () => !!(D && (D.mes || D.longo));   // mês ou 30 dias: tem consolidado e visão do período
 const curtoDia = d => (D.dias.length > 10 ? d.slice(8, 10) : br(d));   // rótulo estreito quando há muitos dias
-const periodo = () => (D.mes ? 'mês' : longo() ? 'período de 30 dias' : 'semana');
-const nosDias = () => (D.mes ? 'nos dias de ' + mesNome(D.mes) : 'nos ' + D.dias.length + ' dias');
+const periodo = () => (D.faixa ? 'período escolhido' : D.mes ? 'mês' : longo() ? 'período de 30 dias' : 'semana');
+const nosDias = () => (D.faixa ? 'nos ' + D.dias.length + ' dias da janela escolhida' : D.mes ? 'nos dias de ' + mesNome(D.mes) : 'nos ' + D.dias.length + ' dias');
 const hojeJms = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const duracao = m => (m === null || m === undefined ? '—' : (m < 0 ? '-' : '') + (Math.abs(m) >= 60 ? Math.floor(Math.abs(m) / 60) + 'h' + String(Math.round(Math.abs(m) % 60)).padStart(2, '0') : Math.round(Math.abs(m)) + ' min'));
 
@@ -81,17 +82,21 @@ async function listaViagens(centro, ini, fim, avisar) {
 
 async function gerar() {
   if (ctrl) return;
-  const modo = $('itModo').value, modoMes = modo === 'mes', mes = modoMes ? $('itMes').value : null, centro = $('itSc').value.trim() || C.CFG.CGE_COD;
+  const modo = $('itModo').value, modoMes = modo === 'mes', modoFaixa = modo === 'faixa', mes = modoMes ? $('itMes').value : null, centro = $('itSc').value.trim() || C.CFG.CGE_COD;
+  if (modoFaixa && !(CAL.ini && CAL.fim)) { alert('Escolha a janela no calendário (dia inicial e final).'); return; }
   if (modoMes && !/^\d{4}-\d{2}$/.test(mes)) { alert('Escolha o mês.'); return; }
   const diasMes = modoMes ? X.diasDoMes(mes, hojeJms()) : null;
   if (modoMes && !diasMes.length) { alert('Esse mês ainda não começou.'); return; }
-  const dia = modoMes ? diasMes[diasMes.length - 1] : $('itDia').value;
+  const dia = modoFaixa ? CAL.fim : modoMes ? diasMes[diasMes.length - 1] : $('itDia').value;
   if (!dia) { alert('Escolha o dia.'); return; }
   if (!(await lerToken())) { alert('Sem token do JMS\nAbra o JMS, navegue em qualquer tela e tente de novo.'); return; }
   ctrl = new AbortController(); $('itGerar').disabled = true; $('itCancelar').disabled = false;
   const cfg = { centro, regional: $('itReg').value.trim() || C.CFG.SCAN_SITE, nome: C.CFG.BASE, idInterno: null };
-  const nDias = modo === '30' ? 30 : 7, dias = diasMes || []; if (!diasMes) for (let i = nDias - 1; i >= 0; i--) dias.push(X.soma(dia, -i));
-  D = { dia, dias, mes, longo: modo !== 'semana', cfg, res: {}, veic: {}, falhas: [], quando: new Date(), lendo: true }; diaSel = null;
+  const nDias = modo === '30' ? 30 : 7, dias = diasMes || [];
+  if (modoFaixa) for (let d = CAL.ini; d <= CAL.fim; d = X.soma(d, 1)) dias.push(d);
+  else if (!diasMes) for (let i = nDias - 1; i >= 0; i--) dias.push(X.soma(dia, -i));
+  const faixa = modoFaixa ? { ini: CAL.ini, fim: CAL.fim } : null;
+  D = { dia, dias, mes, faixa, longo: modo !== 'semana', cfg, res: {}, veic: {}, falhas: [], quando: new Date(), lendo: true }; diaSel = null;
   const memo = new Map(), tarefas = [];
   // o dia escolhido primeiro, para a tela já mostrar o número principal
   for (const d of dias.slice().reverse()) for (const ind of X.LISTA) tarefas.push({ d, ind });
@@ -110,7 +115,7 @@ async function gerar() {
     catch (e) { if (parar(e)) throw e; D.falhas.push('veículos: ' + e.message); }
     D.lendo = false; desenhar();
     progresso(1, D.falhas.length ? 'Concluído com ' + D.falhas.length + ' consulta(s) com erro.' : 'Concluído.');
-    try { await chrome.storage.local.set({ [CHAVE[modo]]: { dia, dias, mes, longo: modo !== 'semana', cfg, res: D.res, veic: D.veic, falhas: D.falhas, quando: D.quando.getTime() } }); } catch (_) {}
+    try { await chrome.storage.local.set({ [CHAVE[modo]]: { dia, dias, mes, faixa, longo: modo !== 'semana', cfg, res: D.res, veic: D.veic, falhas: D.falhas, quando: D.quando.getTime() } }); } catch (_) {}
   } catch (e) {
     status(e instanceof C.Cancelado ? 'Cancelado.' : 'Erro: ' + e.message, !(e instanceof C.Cancelado));
     if (D && D.lendo) { D.lendo = false; D.parcial = true; desenhar(); }
@@ -261,7 +266,7 @@ function composicao(a) {
 
 /* ---------- RELATÓRIO EM PÁGINAS (estilo Power BI, paleta padrão do projeto): filtro de dia que vale para tudo,
    Visão geral · Ponto a ponto · Matriz 7 dias · Por área. Só desenha o que já foi lido. ---------- */
-const PAGINAS = [['geral', 'Visão geral'], ['ponto', 'Ponto a ponto'], ['matriz', 'Matriz 7 dias'], ['areas', 'Por área']];
+const PAGINAS = [['geral', 'Visão geral'], ['ponto', 'Ponto a ponto'], ['matriz', 'Matriz 7 dias'], ['areas', 'Por área'], ['phillipe', 'Phillipe']];
 let pagina = 'geral', indSel = null, soFora = false;
 
 const visual = (titulo, sub, corpo, classe) => `<section class="pv ${classe || ''}"><header><h3>${titulo}</h3>${sub ? `<small>${sub}</small>` : ''}</header><div class="pvc">${corpo}</div></section>`;
@@ -427,7 +432,7 @@ function paginaMatriz(A) {
       }).join('')}<td class="meta">${a.meta && a.comDado ? a.noAlvo + '/' + a.comDado : ''}</td><td>${mini(a)}</td></tr>`;
     }).join('');
   }).join('');
-  return visual(D.mes ? 'Matriz de ' + mesNome(D.mes) : 'Matriz dos ' + D.dias.length + ' dias', 'clique numa linha para o ponto a ponto · clique numa data para filtrar · avaria e extravio em quantidade por milhão', `<div class="ptab matriz"><table><thead><tr><th>Indicador</th><th>Meta</th>${longo() ? '<th data-dia="MES">' + (D.mes ? 'Mês' : '30 dias') + '</th>' : ''}${cab}<th>Na meta</th><th>Tendência</th></tr></thead><tbody>${corpo}</tbody></table></div><p class="pleg"><span><i class="cok"></i>dentro da meta</span><span><i class="cno"></i>fora da meta</span><span><i class="lv"></i>sem meta (mais escuro = valor maior na linha)</span></p>`, 'larga');
+  return visual(D.faixa ? 'Matriz de ' + faixaNome() : D.mes ? 'Matriz de ' + mesNome(D.mes) : 'Matriz dos ' + D.dias.length + ' dias', 'clique numa linha para o ponto a ponto · clique numa data para filtrar · avaria e extravio em quantidade por milhão', `<div class="ptab matriz"><table><thead><tr><th>Indicador</th><th>Meta</th>${longo() ? '<th data-dia="MES">' + (D.faixa ? 'Janela' : D.mes ? 'Mês' : '30 dias') + '</th>' : ''}${cab}<th>Na meta</th><th>Tendência</th></tr></thead><tbody>${corpo}</tbody></table></div><p class="pleg"><span><i class="cok"></i>dentro da meta</span><span><i class="cno"></i>fora da meta</span><span><i class="lv"></i>sem meta (mais escuro = valor maior na linha)</span></p>`, 'larga');
 }
 
 /* ===== PÁGINA 4 · POR ÁREA ===== */
@@ -439,6 +444,64 @@ function paginaAreas(A) {
   }).join('');
 }
 
+/* ===== ABA PHILLIPE: o usuário escolhe, num calendário, a janela de tempo (dia inicial e final) dos indicadores ===== */
+const CAL = { ini: null, fim: null, mes: null };   // seleção e mês exibido; fica fora do DOM porque a tela é redesenhada durante a leitura
+const MESES_EXT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const LIMITE_JANELA = 62;
+const mesMais = (m, n) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7);
+const diasEntre = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000) + 1;
+function calIniciar() { if (CAL.ini) return; const ontem = X.soma(hojeJms(), -1); CAL.fim = ontem; CAL.ini = X.soma(ontem, -6); CAL.mes = mesMais(ontem.slice(0, 7), -1); }
+function calMes(m) {
+  const [a, mm] = m.split('-').map(Number), n = new Date(Date.UTC(a, mm, 0)).getUTCDate(), pad = new Date(Date.UTC(a, mm - 1, 1)).getUTCDay(), hoje = hojeJms();
+  let h = `<div class="cal-mes"><div class="cal-tit">${MESES_EXT[mm - 1]} ${a}</div><div class="cal-sem">${['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((x, i) => `<span>${x}</span>`).join('')}</div><div class="cal-gr">`;
+  for (let i = 0; i < pad; i++) h += '<i></i>';
+  for (let d = 1; d <= n; d++) {
+    const dia = m + '-' + String(d).padStart(2, '0'), fora = dia > hoje, ini = dia === CAL.ini, fim = dia === CAL.fim, dentro = CAL.ini && CAL.fim && dia > CAL.ini && dia < CAL.fim;
+    h += `<button type="button" data-cd="${dia}" class="${[fora ? 'fora' : '', ini ? 'ini' : '', fim ? 'fim' : '', dentro ? 'dentro' : '', dia === hoje ? 'hoje' : ''].filter(Boolean).join(' ')}"${fora ? ' disabled' : ''}>${d}</button>`;
+  }
+  return h + '</div></div>';
+}
+function calDia(dia) {
+  if (!CAL.ini || (CAL.ini && CAL.fim)) { CAL.ini = dia; CAL.fim = null; }            // 1º toque: início
+  else if (dia < CAL.ini) { CAL.fim = CAL.ini; CAL.ini = dia; }                        // 2º toque antes do início: inverte
+  else CAL.fim = dia;                                                                  // 2º toque: fim
+  desenhar();
+}
+function calPreset(k) {
+  const y = X.soma(hojeJms(), -1), mesY = y.slice(0, 7);
+  if (k === 'ontem') { CAL.ini = y; CAL.fim = y; }
+  else if (k === '7') { CAL.ini = X.soma(y, -6); CAL.fim = y; }
+  else if (k === '14') { CAL.ini = X.soma(y, -13); CAL.fim = y; }
+  else if (k === '30') { CAL.ini = X.soma(y, -29); CAL.fim = y; }
+  else if (k === 'mes') { CAL.ini = mesY + '-01'; CAL.fim = y; }
+  else if (k === 'ant') { const m = mesMais(mesY, -1); CAL.ini = m + '-01'; CAL.fim = X.soma(mesMais(m, 1) + '-01', -1); }
+  CAL.mes = mesMais(CAL.fim.slice(0, 7), -1); desenhar();
+}
+async function aplicarFaixa() {
+  if (ctrl) { status('Aguarde a leitura atual terminar (ou cancele) para aplicar outra janela.'); return; }
+  if (!(CAL.ini && CAL.fim)) { alert('Toque no dia inicial e no dia final no calendário.'); return; }
+  const n = diasEntre(CAL.ini, CAL.fim);
+  if (n > LIMITE_JANELA) { alert('Escolha no máximo ' + LIMITE_JANELA + ' dias: cada dia exige dezenas de consultas ao JMS.'); return; }
+  $('itModo').value = 'faixa'; mostrarCampos();
+  if (await abrirSalva()) { pagina = 'phillipe'; desenhar(); return; }
+  pagina = 'phillipe'; status('Lendo ' + n + ' dia(s) no JMS (' + br2(CAL.ini) + ' a ' + br2(CAL.fim) + '): a matriz vai sendo preenchida.');
+  gerar();
+}
+const br2 = d => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
+function paginaPhillipe(A) {
+  calIniciar();
+  const n = CAL.ini && CAL.fim ? diasEntre(CAL.ini, CAL.fim) : 0, m2 = mesMais(CAL.mes, 1), hoje = hojeJms();
+  const sel = CAL.ini && CAL.fim ? `<b>${br2(CAL.ini)}</b> a <b>${br2(CAL.fim)}</b> · ${n} dia${n > 1 ? 's' : ''} · cerca de ${n * X.LISTA.length} consultas ao JMS` : CAL.ini ? `Início em <b>${br2(CAL.ini)}</b>: toque no dia final` : 'Toque no dia inicial';
+  const barra = `<div class="phbar"><div class="phpre">${[['ontem', 'Ontem'], ['7', '7 dias'], ['14', '14 dias'], ['30', '30 dias'], ['mes', 'Este mês'], ['ant', 'Mês passado']].map(([k, t]) => `<button type="button" data-cp="${k}">${t}</button>`).join('')}</div>` +
+    `<div class="phsel">${sel}${n > LIMITE_JANELA ? ` <em>(máximo ${LIMITE_JANELA} dias)</em>` : ''}</div><button type="button" class="primary" data-ca="1"${(!(CAL.ini && CAL.fim) || n > LIMITE_JANELA) ? ' disabled' : ''}>Aplicar janela</button></div>`;
+  const cal = `<div class="phcal"><button type="button" class="phnav" data-cn="-1" aria-label="Mês anterior">‹</button>${calMes(CAL.mes)}${calMes(m2)}<button type="button" class="phnav" data-cn="1" aria-label="Próximo mês"${m2 >= hoje.slice(0, 7) ? ' disabled' : ''}>›</button></div>`;
+  const cab = `<div class="phtop"><h2>Janela de tempo dos indicadores</h2><p>Escolha no calendário o dia inicial e o dia final. Os indicadores são lidos no JMS para todos os dias da janela e mostrados consolidados, com a matriz dia a dia logo abaixo. O dia de hoje ainda está em andamento e fica fora do consolidado.</p></div>`;
+  let res = '';
+  if (D && D.faixa) res = `<div class="phres"><h3>Resultado da janela ${esc(faixaNome())} <small>${D.dias.length} dia(s)${D.lendo ? ' · lendo…' : ''}</small></h3>${paginaGeral(A)}${paginaMatriz(A)}</div>`;
+  else res = '<p class="pnota">Nenhuma janela aplicada ainda. Escolha o período e clique em <b>Aplicar janela</b>.</p>';
+  return `<div class="ph">${cab}${barra}${cal}${res}</div>`;
+}
+
 /* ===== MONTAGEM ===== */
 function desenhar() {
   if (!D) return;
@@ -446,15 +509,15 @@ function desenhar() {
   const A = todos().map(avaliar), nFora = A.filter(a => a.ok === false).length;
   // as matrizes são abas próprias: 7 e 30 dias sempre visíveis (no modo mês, também a do mês)
   const botao = (id, n, rotulo, on, attr, extra) => `<button type="button" role="tab" aria-selected="${on}" class="${on ? 'on' : ''}" ${attr}>${n} · ${rotulo}${extra || ''}</button>`;
-  const modoAtual = D.mes ? 'mes' : longo() ? '30' : 'semana';
-  const matrizes = (D.mes ? [['mes', 'Matriz do mês']] : []).concat([['semana', 'Matriz 7 dias'], ['30', 'Matriz 30 dias']]);
+  const modoAtual = D.faixa ? 'faixa' : D.mes ? 'mes' : longo() ? '30' : 'semana';
+  const matrizes = (D.faixa ? [['faixa', 'Matriz da janela']] : D.mes ? [['mes', 'Matriz do mês']] : []).concat([['semana', 'Matriz 7 dias'], ['30', 'Matriz 30 dias']]);
   let n = 0;
   const abas = `<nav class="pabas" role="tablist">${PAGINAS.map(p => (p[0] !== 'matriz'
     ? botao(p[0], ++n, p[1], p[0] === pagina, `data-pag="${p[0]}"`, p[0] === 'geral' && nFora ? `<i>${nFora}</i>` : '')
     : matrizes.map(m => botao(m[0], ++n, m[1], pagina === 'matriz' && m[0] === modoAtual, m[0] === modoAtual ? 'data-pag="matriz"' : `data-matriz="${m[0]}"`)).join(''))).join('')}</nav>`;
-  const fatiador = `<div class="pfatia"><span>${longo() ? 'Em análise' : 'Dia em análise'}</span>${longo() ? `<button type="button" data-dia="MES" class="${sel() === 'MES' ? 'on' : ''}"><b>${D.mes ? 'Mês inteiro · ' + mesNome(D.mes) : '30 dias consolidados'}</b></button>` : ''}${D.dias.map(d => `<button type="button" data-dia="${d}" class="${d === sel() ? 'on' : ''}">${curtoDia(d)}</button>`).join('')}<em>unidade ${esc(D.cfg.centro)} · lido às ${new Date(D.quando).toLocaleTimeString('pt-BR')} · metas da página <a href="indicadores.html">Indicadores</a> · “—” = o JMS não devolveu o dado</em></div>`;
+  const fatiador = `<div class="pfatia"><span>${longo() ? 'Em análise' : 'Dia em análise'}</span>${longo() ? `<button type="button" data-dia="MES" class="${sel() === 'MES' ? 'on' : ''}"><b>${D.faixa ? 'Janela · ' + faixaNome() + ' consolidada' : D.mes ? 'Mês inteiro · ' + mesNome(D.mes) : '30 dias consolidados'}</b></button>` : ''}${D.dias.map(d => `<button type="button" data-dia="${d}" class="${d === sel() ? 'on' : ''}">${curtoDia(d)}</button>`).join('')}<em>unidade ${esc(D.cfg.centro)} · lido às ${new Date(D.quando).toLocaleTimeString('pt-BR')} · metas da página <a href="indicadores.html">Indicadores</a> · “—” = o JMS não devolveu o dado</em></div>`;
   const aviso = longo() ? `<p class="pnota">${D.lendo ? '<b>Lendo o período… os números ainda estão incompletos.</b> ' : D.parcial ? '<b>Leitura interrompida: o período está incompleto.</b> ' : ''}Consolidado do período calculado por este painel a partir dos dias fechados (o de hoje fica de fora): taxas = soma ÷ soma; volume triado = total; backlog e pendências = média diária; espera = mediana. O número mensal oficial do JMS pode diferir; os últimos 2 dias ainda podem mudar.</p>` : '';
-  const corpo = pagina === 'ponto' ? paginaPonto(A) : pagina === 'matriz' ? paginaMatriz(A) : pagina === 'areas' ? paginaAreas(A) : paginaGeral(A);
+  const corpo = pagina === 'ponto' ? paginaPonto(A) : pagina === 'matriz' ? paginaMatriz(A) : pagina === 'areas' ? paginaAreas(A) : pagina === 'phillipe' ? paginaPhillipe(A) : paginaGeral(A);
   const falhas = D.falhas.length ? `<div class="itfalhas"><b>Consultas que falharam (${D.falhas.length}):</b><ul>${D.falhas.slice(0, 12).map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>` : '';
   const rolLista = document.querySelector('#itCorpo .plista'), topoLista = rolLista ? rolLista.scrollTop : 0;
   $('itCorpo').innerHTML = abas + fatiador + aviso + `<div class="ppag">${corpo}</div>` + falhas;
@@ -474,6 +537,10 @@ function abrirIndicador(id) { indSel = id; const mudou = pagina !== 'ponto'; pag
   corpo.addEventListener('mouseleave', () => { tip.hidden = true; });
   corpo.addEventListener('click', e => {
     tip.hidden = true;
+    const cd = e.target.closest('[data-cd]'); if (cd) { calDia(cd.dataset.cd); return; }
+    const cn = e.target.closest('[data-cn]'); if (cn) { CAL.mes = mesMais(CAL.mes, Number(cn.dataset.cn)); desenhar(); return; }
+    const cp = e.target.closest('[data-cp]'); if (cp) { calPreset(cp.dataset.cp); return; }
+    if (e.target.closest('[data-ca]')) { aplicarFaixa(); return; }
     const pg = e.target.closest('[data-pag]'); if (pg) { pagina = pg.dataset.pag; desenhar(); rolar(); return; }
     const mz = e.target.closest('[data-matriz]'); if (mz) { if (ctrl) { status('Aguarde a leitura terminar para trocar a matriz.'); return; } pagina = 'matriz'; trocarMatriz(mz.dataset.matriz); rolar(); return; }
     const dia = e.target.closest('[data-dia]'); if (dia) { diaSel = dia.dataset.dia; desenhar(); return; }
@@ -488,7 +555,7 @@ function abrirIndicador(id) { indSel = id; const mudou = pagina !== 'ponto'; pag
 })();
 
 $('itGerar').onclick = gerar;
-const CHAVE = { semana: 'indTesteFoto', 30: 'indTesteFoto30', mes: 'indTesteFotoMes' };
+const CHAVE = { semana: 'indTesteFoto', 30: 'indTesteFoto30', mes: 'indTesteFotoMes', faixa: 'indTesteFotoFaixa' };
 // botões da página Matriz: usa a leitura guardada ou lê o período
 async function trocarMatriz(modo) {
   $('itModo').value = modo; mostrarCampos();
@@ -496,13 +563,13 @@ async function trocarMatriz(modo) {
   status('Lendo ' + (modo === '30' ? 'os 30 dias' : modo === 'mes' ? 'o mês' : 'os 7 dias') + ' no JMS: são centenas de consultas e leva alguns minutos. A matriz vai sendo preenchida.');
   gerar();
 }
-function mostrarCampos() { const m = $('itModo').value === 'mes'; $('itMes').parentElement.hidden = !m; $('itDia').parentElement.hidden = m; }
+function mostrarCampos() { const v = $('itModo').value, m = v === 'mes'; $('itMes').parentElement.hidden = !m; $('itDia').parentElement.hidden = m || v === 'faixa'; }
 // mostra a última leitura guardada do modo escolhido (7 dias: até 12 h; mês: o mesmo mês)
 async function abrirSalva() {
   try {
-    const modoMes = $('itModo').value === 'mes', k = CHAVE[$('itModo').value];
+    const modoMes = $('itModo').value === 'mes', modoFaixa = $('itModo').value === 'faixa', k = CHAVE[$('itModo').value];
     const f = (await chrome.storage.local.get(k))[k];
-    if (!f || (modoMes ? f.mes !== $('itMes').value : Date.now() - f.quando >= 12 * 3600000)) return false;
+    if (!f || (modoFaixa ? !(f.faixa && f.faixa.ini === CAL.ini && f.faixa.fim === CAL.fim) || Date.now() - f.quando >= 12 * 3600000 : modoMes ? f.mes !== $('itMes').value : Date.now() - f.quando >= 12 * 3600000)) return false;
     D = Object.assign({}, f, { quando: new Date(f.quando) }); diaSel = null; if (!modoMes) $('itDia').value = f.dia; desenhar();
     status('Última leitura salva (' + D.quando.toLocaleString('pt-BR') + '). Use Atualizar para reler.'); return true;
   } catch (_) { return false; }
