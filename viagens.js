@@ -16,7 +16,8 @@ const COLS = [
   ['Origem', (r) => [r.startCode, r.startName].filter(Boolean).join(' · ')], ['Destino', (r) => [r.endCode, r.endName].filter(Boolean).join(' · ')],
   ['Placa', (r) => r.plateNumber], ['Semirreboque', (r) => [r.trailerNumber, r.plateNumberTwo, r.plateNumberTwo2].filter(Boolean).join(' / ')],
   ['Motorista', (r) => r.driverName], ['Contato', (r) => r.driverContact], ['Transportadora', (r) => r.carrierName],
-  ['Status', (r) => ST[Number(r.shipmentState)] || r.shipmentState], ['Pedidos', (r) => r.scanMainWaybillNum], ['Km', (r) => r.totalGoogleMileage],
+  ['Status', (r) => ST[Number(r.shipmentState)] || r.shipmentState], ['Pedidos', (r) => r.scanMainWaybillNum], ['Carregado (pacotes)', (r) => (r.__carga ? r.__carga.qtd : r.__cargaErro ? 'erro' : '…')], ['Sacas', (r) => (r.__carga ? r.__carga.sacas : '')],
+  ['Selo (lacre)', (r) => (r.__selo ? r.__selo.num : r.__seloErro ? 'erro' : '…')], ['Foto do lacre', (r) => (r.__selo ? (r.__selo.fotos.length ? r.__selo.fotos.length + ' foto(s)' : 'sem foto') : '')], ['Km', (r) => r.totalGoogleMileage],
   ['Partida planejada', (r) => dh(r.plannedDepartureTime)], ['Check-in', (r) => dh(r.startSignTime)], ['Lacre', (r) => dh(r.actuallockTime)],
   ['Saída real', (r) => dh(r.actualDepartureTime)], ['Chegada planejada', (r) => dh(r.plannedArrivalTime)], ['Chegada real', (r) => dh(r.actualArrivalTime)],
 ];
@@ -42,6 +43,43 @@ const opApi = () => ({ fetch: fetchJms, signal: ctrl && ctrl.signal, log: () => 
 const CAMPOS_DIA = [['actualDepartureTime', 'saída real'], ['actuallockTime', 'lacre'], ['startSignTime', 'check-in'], ['plannedDepartureTime', 'partida planejada']];
 const noDia = (r, dia) => { for (const [k, nome] of CAMPOS_DIA) if (String(r[k] || '').slice(0, 10) === dia) return nome; return ''; };
 
+const URL_IMG = /^(https?:)?\/\/\S+$|^\/\S+\.(jpe?g|png|webp|gif)(\?\S*)?$/i;
+const CHAVE_FOTO = /pic|photo|img|image|url|attach|file|foto|anex/i;
+// qualquer campo do registro do selo que pareça foto/endereço de imagem (o nome exato do campo no JMS não está documentado)
+function fotosDe(regs) {
+  const achadas = new Map();
+  const visita = (o, depth) => { if (!o || depth > 3) return;
+    for (const [k, v] of Object.entries(o)) {
+      if (typeof v === 'string' && v && (CHAVE_FOTO.test(k) || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(v)) && URL_IMG.test(v.split(',')[0].trim())) v.split(',').map((x) => x.trim()).filter(Boolean).forEach((u) => achadas.set(u, k));
+      else if (Array.isArray(v)) v.forEach((x) => { if (typeof x === 'string' && URL_IMG.test(x)) achadas.set(x, k); else visita(x, depth + 1); });
+      else if (v && typeof v === 'object') visita(v, depth + 1);
+    } };
+  regs.forEach((r) => visita(r, 0));
+  return [...achadas.entries()].map(([url, campo]) => ({ url: /^\/\//.test(url) ? 'https:' + url : /^\//.test(url) ? 'https://gw.jtjms-br.com' + url : url, campo }));
+}
+let ultimo = [];
+async function enriquecer(token, base) {
+  const fila = lista.slice(); let ativos = 0;
+  await new Promise((fim) => {
+    const proximo = () => {
+      if (!fila.length && !ativos) return fim();
+      while (ativos < 3 && fila.length) { const r = fila.shift(); ativos++; (async () => {
+        try { // quantidade carregada na base de origem: linhas "carga" (loadingTypeName 1) da própria base
+          const rows = await new C.SaidaCargaApi(token, opApi()).pagina(r.shipmentNo, 1), R = Array.isArray(rows) ? rows : (rows && rows.records) || [];
+          const c = R.filter((x) => String(x.loadingTypeName) === '1' && String(x.scanNetworkCode) === String(base)), soma = (k) => c.reduce((a, x) => a + (Number(x[k]) || 0), 0);
+          r.__carga = { qtd: c.length ? soma('scanWaybillNum') : 0, sacas: c.length ? soma('scanPackageNum') : 0, ini: c.map((x) => x.scanStartTime).filter(Boolean).sort()[0] || '', fim: c.map((x) => x.scanEndTime).filter(Boolean).sort().pop() || '', linhas: R };
+        } catch (e) { r.__cargaErro = String((e && e.message) || e); }
+        try { // selo ("Selo info"): scanType 3 = lacrado, 4 = deslacrado
+          const d = await new C.SaidaGetApi(token, 'trackingDeatil/locking/scan/page', 'monitoringSearchView', opApi()).pagina(r.shipmentNo, 1), R = (d && d.records) || (Array.isArray(d) ? d : []);
+          const lac = R.filter((x) => String(x.scanType) === '3');
+          r.__selo = { num: [...new Set(lac.map((x) => x.billCode).filter(Boolean))].join(', ') || '—', por: lac.map((x) => x.scanUser).filter(Boolean)[0] || '', quando: lac.map((x) => x.scanTime).filter(Boolean)[0] || '', fotos: fotosDe(R), brutos: R };
+        } catch (e) { r.__seloErro = String((e && e.message) || e); }
+        ativos--; desenhar(...ultimo); proximo(); })(); }
+    };
+    proximo();
+  });
+}
+
 async function consultar() {
   const token = await lerToken();
   if (!token) { alert('Sem token do JMS\nCole o token do JMS (módulo Token) e tente de novo.'); return; }
@@ -63,7 +101,9 @@ async function consultar() {
       r.__dia = noDia(r, dia); return !!r.__dia;
     }).sort((a, b) => String(a.actualDepartureTime || a.actuallockTime || a.plannedDepartureTime).localeCompare(String(b.actualDepartureTime || b.actuallockTime || b.plannedDepartureTime)));
     $('vgStatus').textContent = '';
-    desenhar(dia, base, $('vgDest').value.trim(), unicas.length);
+    ultimo = [dia, base, $('vgDest').value.trim(), unicas.length];
+    desenhar(...ultimo);
+    if (lista.length) { $('vgStatus').textContent = 'Lendo quantidade carregada e lacre…'; await enriquecer(token, base); $('vgStatus').textContent = ''; }
   } catch (e) {
     const msg = e instanceof C.TokenInvalido ? 'O JMS recusou o token (sessão expirada?). Atualize o token no módulo Token e tente de novo.' : e instanceof C.Cancelado ? 'Consulta cancelada.' : String((e && e.message) || e);
     $('vgErro').textContent = msg; $('vgStatus').textContent = '';
@@ -97,12 +137,24 @@ async function copiar() {
 }
 
 // detalhes de uma viagem: todos os campos da lista + as paradas (carregamento, lacre, saída) da rota
+function blocoCargaSelo(r) {
+  const c = r.__carga, s = r.__selo;
+  let h = c ? `<dl><div><dt>Pacotes carregados na base (bipes de carga)</dt><dd>${esc(c.qtd)}</dd></div><div><dt>Sacas</dt><dd>${esc(c.sacas)}</dd></div><div><dt>Início da carga</dt><dd>${esc(dh(c.ini))}</dd></div><div><dt>Fim da carga (último bipe)</dt><dd>${esc(dh(c.fim))}</dd></div><div><dt>Pedidos da viagem inteira</dt><dd>${esc(r.scanMainWaybillNum)}</dd></div></dl>` : `<p>Quantidade carregada: ${r.__cargaErro ? 'não consegui ler (' + esc(r.__cargaErro) + ')' : 'lendo…'}</p>`;
+  if (s) {
+    h += `<dl><div><dt>Número do selo (lacre)</dt><dd>${esc(s.num)}</dd></div><div><dt>Lacrado por</dt><dd>${esc(s.por || '—')}</dd></div><div><dt>Hora do lacre</dt><dd>${esc(dh(s.quando))}</dd></div></dl>`;
+    h += s.fotos.length ? '<h3>Foto do lacre</h3><div class="vgfotos">' + s.fotos.map((f) => `<a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="foto do lacre" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'abrir foto (campo ${esc(f.campo)})'}))"></a>`).join('') + '</div>'
+      : '<p>O JMS não trouxe foto no registro do selo desta viagem. Abaixo estão os dados brutos do selo, para ver se existe algum campo de imagem.</p>';
+    h += `<details><summary>Dados brutos do selo (${s.brutos.length} registro[s])</summary><pre class="vgpre">${esc(JSON.stringify(s.brutos, null, 2))}</pre></details>`;
+  } else h += `<p>Selo: ${r.__seloErro ? 'não consegui ler (' + esc(r.__seloErro) + ')' : 'lendo…'}</p>`;
+  return h;
+}
 async function detalhes(i) {
   const r = lista[i]; selecionada = i;
   document.querySelectorAll('#vgTab tr').forEach((t) => t.classList.toggle('sel', t.dataset.i === String(i)));
   const campos = Object.entries(r).filter(([k, v]) => k !== '__dia' && v !== null && v !== '' && typeof v !== 'object');
   $('vgDet').hidden = false;
-  $('vgDet').innerHTML = `<h2>Viagem ${esc(r.shipmentNo)} · ${esc(r.plateNumber || '')}</h2><h3>Todos os dados da viagem no JMS</h3><dl>` + campos.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('') + '</dl><h3>Paradas e horários da rota</h3><div id="vgParadas">Lendo as paradas…</div>';
+  $('vgDet').innerHTML = `<h2>Viagem ${esc(r.shipmentNo)} · ${esc(r.plateNumber || '')}</h2><h3>Todos os dados da viagem no JMS</h3><dl>` + campos.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('') + '</dl><h3>Carga e lacre</h3><div id="vgCargaSelo"></div><h3>Paradas e horários da rota</h3><div id="vgParadas">Lendo as paradas…</div>';
+  $('vgCargaSelo').innerHTML = blocoCargaSelo(r);
   $('vgDet').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   try {
     const token = await lerToken(); ctrl = new AbortController();

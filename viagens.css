@@ -26,3 +26,7 @@
 .vgdet table{border-collapse:collapse;font-size:12.5px;width:100%}.vgdet th,.vgdet td{padding:5px 8px;border-bottom:1px solid var(--card2);text-align:left;white-space:nowrap}.vgdet .rolar{overflow:auto}
 .vglog{background:var(--nav);color:#DCE3EC;border-radius:6px;padding:8px 11px;max-height:90px;overflow:auto;font:11.5px Consolas,monospace;white-space:pre-wrap;margin-top:10px}
 @media (max-width:700px){.vgmiolo{padding:12px}.vgform label{flex:1 1 140px}}
+
+.vgfotos{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0}.vgfotos a{display:block;border:1px solid var(--lin);border-radius:8px;overflow:hidden;background:#fff}.vgfotos img{display:block;max-width:280px;max-height:220px}
+.vgpre{background:#f4f6f9;border:1px solid var(--lin);border-radius:6px;padding:10px;max-height:240px;overflow:auto;font:11.5px Consolas,monospace;white-space:pre-wrap}
+.vgdet details{margin-top:8px;font-size:13px}.vgdet summary{cursor:pointer;color:var(--mut)}
