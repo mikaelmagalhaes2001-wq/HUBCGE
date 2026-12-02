@@ -217,7 +217,9 @@
     if (!C || !C.linhas) return rows;
     const porId = new Map(rows.map((r) => [r.id, r]));
     return C.linhas.map((l) => {
-      const b = porId.get(l.id) || { id: l.id, name: l.nome, origin: l.origem || '', tipo: '', when: wallDate(l.chegada || l.plano) || new Date(0), sitTexto: ONDE_PLAN[l.onde] || 'DESCARREGADO', sec: false };
+      // sem chegada registrada no JMS (veículo "solto", recebido-dia.js) nem plano: não existe data real para mostrar;
+      // null (célula em branco) em vez de inventar uma data (dava 01/01/1970, o Date(0) do JavaScript)
+      const b = porId.get(l.id) || { id: l.id, name: l.nome, origin: l.origem || '', tipo: '', when: wallDate(l.chegada || l.plano) || null, sitTexto: ONDE_PLAN[l.onde] || 'DESCARREGADO', sec: false };
       return Object.assign({}, b, { qtd: l.total, descCarteira: l.recebido, turnoPainel: l.turno, sitTexto: l.onde ? (ONDE_PLAN[l.onde] || b.sitTexto) : (b.sitTexto || 'DESCARREGADO') });
     });
   }
@@ -229,13 +231,24 @@
     return { turnos, total, DESCARREGADO: desc, pendente: total - desc };
   }
 
+  // pedido do usuário (02/12/2026): nas planilhas de Previsão e Deslocamento (as duas usam linhasDoDia), veículo com
+  // 90% ou mais da carga já bipada conta como concluído, igual já vale no painel (carteira.js/aovivo.js): o previsto
+  // da linha cai para o que foi de fato bipado e a pendência (sem bipe) some, mesmo que ele volte a bipar mais depois
+  // (ignorado de propósito, para não voltar a aparecer)
+  const CONCLUIDO_PLANILHA = 0.9;
+  function aplicarConcluido90(r) {
+    const dx = r.dx, carregado = (dx && Number(dx.carregado)) || 0, feito = (dx && Number(dx.feito)) || 0;
+    if (!carregado || feito < carregado * CONCLUIDO_PLANILHA) return r;
+    return Object.assign({}, r, { sit: 'DESCARREGADO', sitTexto: 'DESCARREGADO', qtd: feito, semBipe: 0 });
+  }
+
   // linhas da planilha = as MESMAS viagens do painel (inclui as adiantadas de dias seguintes que o painel conta no dia)
   function linhasDoDia(items, A, now) {
     const doPainel = new Map(A.trips.map((x) => [x.id, x]));
     return buildRows(items.filter((i) => doPainel.has(i.id)), now).map((r) => {
       const t = doPainel.get(r.id);
       return Object.assign(r, { noDia: true, turnoPainel: t.turno, refDia: t.refDia, refFonte: t.refFonte, turno: r.sit || t.turno });
-    });
+    }).map(aplicarConcluido90);
   }
 
   function ddmm(day) {

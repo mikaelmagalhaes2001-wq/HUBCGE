@@ -237,7 +237,7 @@
     const filtro = { pend: (l) => l.faltaEscopo > 0, patio: (l) => l.faltaEscopo > 0 && l.onde === 'patio', descg: (l) => l.faltaEscopo > 0 && l.onde === 'descarregando', trans: (l) => l.faltaEscopo > 0 && l.onde === 'transito' }[key];
     if (!filtro) return '';
     const titulo = { pend: 'Pendente de descarga', patio: 'No pátio', descg: 'Descarregando', trans: 'Em trânsito' }[key];
-    const texto = { pend: `O que falta do volume previsto: ${fmtN(C.previsto)} − ${fmtN(C.recebido)} descarregados = <b>${fmtN(C.falta)}</b>. Cai a cada bipe lido. "Com diferença" é viagem do dia que terminou sem bipar tudo. De veículo que chegou antes, só entra o que falta enquanto ele está no pátio ou bipando (1 hora sem bipar = concluído).`, patio: 'Na base, com menos de 1% da carga bipada.', descg: 'Na base, bipando a descarga.', trans: 'A caminho, com chegada prevista para o dia.' }[key];
+    const texto = { pend: `O que falta do volume previsto: ${fmtN(C.previsto)} − ${fmtN(C.recebido)} descarregados = <b>${fmtN(C.falta)}</b>. Cai a cada bipe lido. "Com diferença" é viagem do dia que terminou sem bipar tudo. De veículo que chegou antes, só entra o que falta enquanto ele está no pátio ou bipando (1 hora sem bipar = concluído). Veículo atrasado, adiantado ou de antes com bipe de HOJE menor que 1% da carga toda dele não entra aqui: é sinal de pacote de outro veículo (bipe errado), não de descarga real — só o que foi bipado de verdade conta, sem pendência inventada.`, patio: 'Na base, com menos de 1% da carga bipada.', descg: 'Na base, bipando a descarga.', trans: 'A caminho, com chegada prevista para o dia.' }[key];
     const linhas = C.linhas.filter(filtro).sort(ord);
     return `<h4>${titulo}</h4><div class="fm">${texto}</div>${linhas.length ? tabelaCarteira(linhas, key === 'pend' || key === 'trans') : '<div class="ok">Nenhum veículo.</div>'}`;
   }
@@ -246,12 +246,17 @@
     // todo bipe de descarga do dia alvo (00:00 a 24:00, ao vivo), em QUALQUER veículo — inclui veículo que chegou antes
     // ou sem chegada registrada e ainda bipa aqui (carteira.js já soma esses no Volume previsto). "soltos" só aparece
     // se sobrar diferença: veículo com chegada prevista no futuro que já tem bipe hoje (anomalia a investigar).
-    const q = UI.scope === 'DIA' ? r.total : r.turnos[UI.scope];
+    // menos o que carteira.js ignorou de vez (backlog com carga insignificante, < 50 pacotes: ruído, não é descarga real)
+    const ign = (C.ignorados && C.ignorados.pacotes) || 0;
+    const q = (UI.scope === 'DIA' ? r.total : r.turnos[UI.scope]) - ign;
     const veic = r.veiculos.filter((v) => doEscopo(v) > 0).length;
     const soltos = Math.max(0, q - C.recebido);
     const linha = UI.scope === 'DIA' ? `T1 <b>${fmtN(r.turnos.T1)}</b> · T2 <b>${fmtN(r.turnos.T2)}</b> · T3 <b>${fmtN(r.turnos.T3)}</b>` : `bipados no ${UI.scope}, em ${pl(veic, 'veículo', 'veículos')}`;
-    const origem = UI.scope === 'DIA' ? `<br>${pl(veic, 'veículo', 'veículos')} bipando${soltos ? ` · <b>${fmtN(soltos)}</b> sem explicação (ver detalhe)` : ''}` : '';
-    return k('desc', 'k-desc', titulo, (rec.exato ? '' : '≥ ') + fmtN(q), 'pacotes', `<b>${pc(pct1(q, C.previsto))}</b> do previsto · ${linha}${origem}`, `último bipe <b>${hms(r.ultimo)}</b> · ${estadoRecebido(rec)}`, pct1(q, C.previsto));
+    const ignTxt = ign ? ` · <b>${fmtN(ign)}</b> ignorados (backlog insignificante)` : '';
+    const origem = UI.scope === 'DIA' ? `<br>${pl(veic, 'veículo', 'veículos')} bipando${soltos ? ` · <b>${fmtN(soltos)}</b> sem explicação (ver detalhe)` : ''}${ignTxt}` : '';
+    // conferência interna (carteira.js): Volume previsto tem de fechar com Descarregado + Pendente, e o Descarregado com o contador bipe a bipe
+    const aviso = UI.scope === 'DIA' && C.confere === false ? ' · <b>⚠ ATENÇÃO: a conta não fechou, confira</b>' : '';
+    return k('desc', 'k-desc', titulo, (rec.exato ? '' : '≥ ') + fmtN(q), 'pacotes', `<b>${pc(pct1(q, C.previsto))}</b> do previsto · ${linha}${origem}`, `último bipe <b>${hms(r.ultimo)}</b> · ${estadoRecebido(rec)}${aviso}`, pct1(q, C.previsto));
   }
   function detalheRecebido(rec, S0) {
     const r = rec.r, dia = UI.scope === 'DIA';

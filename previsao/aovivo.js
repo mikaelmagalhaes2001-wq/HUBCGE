@@ -6,6 +6,9 @@
   const INTERVALOS = [10, 15, 30, 60];
   const FEITO_VISIVEL_MIN = 30;     // veículo concluído continua na lista por este tempo
   const PARADO_MIN = 5;             // sem bipe novo há tantos minutos = bipagem parada
+  // pedido do usuário (02/12/2026, vale também na tela de TV): veículo que já recebeu 90% ou mais da carga sai da
+  // descarga ao vivo (conta como concluído); se voltar a bipar um pouco mais depois, isso é ignorado de propósito
+  const CONCLUIDO = 0.9;
 
   /* ---------- roda DENTRO da aba do JMS ---------- */
   async function jmsAoVivo(o) {
@@ -103,9 +106,12 @@
     return S.A.trips.map((t) => {
       const it = itens.get(t.id), dx = t.dx || {}; if (!it) return null;
       const LC = mapaC && mapaC.get(t.id); if (LC && LC.parada) return null; // 1 h ou mais sem bipar: sai da descarga ao vivo; volta sozinho se voltar a bipar
+      const carga = Number(dx.carregado) || (it.legC && Number(it.legC.n)) || Number(it.qtd) || 0;
+      // conta direto aqui (sem depender da carteira, para valer também na tela de TV): 90%+ recebido = concluído, fora da lista
+      if (carga > 0 && (Number(dx.feito) || 0) >= carga * CONCLUIDO) return null;
       const recente = t.status === 'DESCARREGADO' && dx.fim && agora - dx.fim.getTime() / 1000 < FEITO_VISIVEL_MIN * 60;
       if (!(t.status === 'DESCARREGANDO' || t.status === 'NO PATIO' || recente)) return null;
-      return { t, it, tipo: t.status === 'DESCARREGANDO' ? 'descarregando' : t.status === 'NO PATIO' ? 'patio' : 'feito', carga: Number(dx.carregado) || (it.legC && Number(it.legC.n)) || Number(it.qtd) || 0 };
+      return { t, it, tipo: t.status === 'DESCARREGANDO' ? 'descarregando' : t.status === 'NO PATIO' ? 'patio' : 'feito', carga };
     }).filter(Boolean);
   }
   // a conta dos cartões (previsao/carteira.js), quando já está pronta

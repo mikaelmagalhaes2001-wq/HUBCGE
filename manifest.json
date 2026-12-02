@@ -1,7 +1,7 @@
 ﻿{
   "manifest_version": 3,
   "name": "Hub CGE · Análises JMS (J&T)",
-  "version": "2.124.26",
+  "version": "2.124.32",
   "description": "Hub de análise do JMS para o CGE: recebimento, expedição, expedido mas não chegou (gerador de bases ENC), registro inteligente, SemMov, previsão de descarga, avarias, extravios, consulta de NF-e e token. Usa a sessão do JMS aberta no navegador.",
   "permissions": [
     "webRequest",
