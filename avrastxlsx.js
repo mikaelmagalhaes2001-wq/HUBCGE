@@ -1,13 +1,13 @@
 /* avrastxlsx.js — abas do rastreio na planilha de avarias. Os quadros são FÓRMULAS sobre a aba "Rastreio por produto"
  * (uma linha por ticket, na mesma ordem da aba Avaria), então dá para filtrar e conferir cada número. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./avrastreio.js'));
-  else root.AvRastXlsx = factory(root.AvRastreio);
-})(typeof self !== 'undefined' ? self : this, function (R) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./avrastreio.js'), require('./avcausas.js'));
+  else root.AvRastXlsx = factory(root.AvRastreio, root.AvCausas);
+})(typeof self !== 'undefined' ? self : this, function (R, K) {
   'use strict';
   var FONT = 'Segoe UI', INK = 'FF1E2A38', RED = 'FFC8102E', CARD = 'FFF4F6F9', SOFTRED = 'FFFDE8E8', YEL = 'FFFFF3B0', LINE = 'FFD5DCE5', MUTED = 'FF5F6E7C';
   var TC = { T1: 'FF2563EB', T2: 'FFE8930C', T3: 'FF7C4DFF' }, TS = ['T1', 'T2', 'T3'];
-  var NOME = { ct: 'Contra nós', fz: 'O que o CGE fez', rp: 'Rastreio por produto', lt: 'Linha do tempo' };
+  var NOME = { ct: 'Contra nós', fz: 'O que o CGE fez', cx: 'CGE x outras bases', ca: 'Causas por pacote', fp: 'Fatores por pacote', rp: 'Rastreio por produto', lt: 'Linha do tempo' };
   var DH = 'dd/mm/yyyy hh:mm', DD = 'dd/mm/yyyy';
   var fill = function (a) { return { type: 'pattern', pattern: 'solid', fgColor: { argb: a } }; };
   var thin = { style: 'thin', color: { argb: LINE } }, box = { top: thin, left: thin, bottom: thin, right: thin };
@@ -34,6 +34,8 @@
 
   function criar(wb) {
     var o = {};
+    o.ca = wb.addWorksheet(NOME.ca, { views: [{ state: 'frozen', xSplit: 2, ySplit: 1 }], properties: { tabColor: { argb: RED } } });
+    o.fp = wb.addWorksheet(NOME.fp, { views: [{ state: 'frozen', xSplit: 2, ySplit: 1 }], properties: { tabColor: { argb: 'FFB45309' } } });
     o.rp = wb.addWorksheet(NOME.rp, { views: [{ state: 'frozen', xSplit: 3, ySplit: 1 }], properties: { tabColor: { argb: 'FF1F6F4A' } } });
     o.lt = wb.addWorksheet(NOME.lt, { views: [{ state: 'frozen', xSplit: 2, ySplit: 1 }], properties: { tabColor: { argb: 'FF3A4A5C' } } });
     return o;
@@ -48,11 +50,12 @@
     ['diaExp', 'DIA responsável no CGE', 13, function (r, n, L) { return f('IF(ISNUMBER(' + L.movData + n + '),INT(' + L.movData + n + '),"")', dia(r.refCGE)); }, DD], ['turExp', 'TURNO responsável no CGE', 11, function (r) { return r.turnoCGE || null; }],
     ['movData', 'Data e hora que definiu o turno', 17, function (r) { return data(r.refCGE); }, DH], ['movFonte', 'Definido por', 24, function (r) { return r.refCGEFonte; }], ['movBipe', 'Bipe usado', 30, function (r) { return r.refCGEBipe; }],
     ['exp', 'Expedição do CGE (bipe de carregamento)', 18, function (r) { return data(r.saidaCGE); }, DH], ['prox', 'Próxima base', 18, function (r) { return r.proximaBase; }], ['viagSai', 'Viagem da saída', 18, function (r) { return r.saidaViagem; }],
-    ['vindaDe', 'Veio para o CGE de', 18, function (r) { return r.vindaOrigem; }], ['viagVin', 'Viagem da chegada', 18, function (r) { return r.vindaViagem; }], ['dlcCGE', 'Deslacre no CGE', 17, function (r) { return data(r.deslacreCGE); }, DH],
+    ['vindaDe', 'Veio para o CGE de', 18, function (r) { return r.vindaOrigem; }], ['viagVin', 'Viagem da chegada', 18, function (r) { return r.vindaViagem; }], ['viagRec', 'ID do veículo em que chegou ao CGE (recebimento)', 20, function (r) { return r.viagemRecebCGE; }], ['dlcCGE', 'Deslacre no CGE', 17, function (r) { return data(r.deslacreCGE); }, DH],
+    ['iniCGE', 'Início da descarga no CGE', 17, function (r) { return data(r.inicioDescCGE); }, DH], ['durIniCGE', 'DURAÇÃO deslacre → início da descarga (CGE)', 15, function (r, n, L) { return f('IF(AND(ISNUMBER(' + L.dlcCGE + n + '),ISNUMBER(' + L.iniCGE + n + ')),' + L.iniCGE + n + '-' + L.dlcCGE + n + ',"")', emDias(r.durDeslIniCGE)); }, '[h]"h"mm'],
     ['chegCGE', 'Chegada no CGE (1º bipe)', 17, function (r) { return data(r.chegadaCGE); }, DH], ['turCheg', 'Turno da chegada', 9, function (r) { return r.turnoChegada || null; }],
     ['regCGE', 'Avaria bipada no CGE', 17, function (r) { return data(r.regCGE); }, DH], ['tipoCGE', 'Tipo do bipe no CGE', 32, function (r) { return r.regCGETipo; }], ['turRegCGE', 'Turno do bipe no CGE', 9, function (r) { return r.turnoRegCGE || null; }],
     ['gapCGE', 'GAP deslacre CGE → bipe no CGE (h)', 14, function (r, n, L) { return f('IF(AND(ISNUMBER(' + L.dlcCGE + n + '),ISNUMBER(' + L.regCGE + n + ')),IF(' + L.regCGE + n + '>=' + L.dlcCGE + n + ',ROUND((' + L.regCGE + n + '-' + L.dlcCGE + n + ')*24,2),""),"")', r.gapCGE != null && r.gapCGE >= 0 ? r.gapCGE : ''); }, '0.00'],
-    ['baseDest', 'Base de destino', 18, function (r) { return r.baseDestino; }], ['viagDest', 'Viagem até o destino', 18, function (r) { return r.destinoViagem; }], ['dlcDest', 'Deslacre no destino', 17, function (r) { return data(r.deslacreDestino); }, DH], ['chegDest', 'Chegada do veículo no destino', 17, function (r) { return data(r.chegadaDestino); }, DH], ['descDest', 'Descarga no destino', 17, function (r) { return data(r.descargaDestino); }, DH],
+    ['baseDest', 'Base de destino', 18, function (r) { return r.baseDestino; }], ['viagDest', 'Viagem até o destino', 18, function (r) { return r.destinoViagem; }], ['dlcDest', 'Deslacre no destino', 17, function (r) { return data(r.deslacreDestino); }, DH], ['iniDest', 'Início da descarga no destino', 17, function (r) { return data(r.inicioDescDestino); }, DH], ['durIniDest', 'DURAÇÃO deslacre → início da descarga (destino)', 15, function (r, n, L) { return f('IF(AND(ISNUMBER(' + L.dlcDest + n + '),ISNUMBER(' + L.iniDest + n + ')),' + L.iniDest + n + '-' + L.dlcDest + n + ',"")', emDias(r.durDeslIniDestino)); }, '[h]"h"mm'], ['chegDest', 'Chegada do veículo no destino', 17, function (r) { return data(r.chegadaDestino); }, DH], ['descDest', 'Descarga no destino', 17, function (r) { return data(r.descargaDestino); }, DH],
     ['regDest', 'Avaria bipada no destino (registro em campo)', 18, function (r) { return data(r.regDestino); }, DH], ['tipoDest', 'Tipo do bipe no destino', 32, function (r) { return r.regDestinoTipo; }], ['turDest', 'Turno do bipe no destino', 9, function (r) { return r.turnoRegDestino || null; }],
     ['gapDest', 'GAP deslacre destino → registro (h)', 14, function (r, n, L) { return f('IF(AND(ISNUMBER(' + L.dlcDest + n + '),ISNUMBER(' + L.regDest + n + ')),IF(' + L.regDest + n + '>=' + L.dlcDest + n + ',ROUND((' + L.regDest + n + '-' + L.dlcDest + n + ')*24,2),""),"")', r.gapDestino != null && r.gapDestino >= 0 ? r.gapDestino : ''); }, '0.00'],
     ['gapCheg', 'GAP chegada no destino → registro (h)', 14, function (r, n, L) { return f('IF(AND(ISNUMBER(' + L.chegDest + n + '),ISNUMBER(' + L.regDest + n + ')),IF(' + L.regDest + n + '>=' + L.chegDest + n + ',ROUND((' + L.regDest + n + '-' + L.chegDest + n + ')*24,2),""),"")', r.gapChegadaDestino != null && r.gapChegadaDestino >= 0 ? r.gapChegadaDestino : ''); }, '0.00'],
@@ -74,7 +77,7 @@
   // as duas partes são criadas antes de todas para serem as primeiras abas
   function criarPartes(wb) {
     var nova = function (nome, cor) { return wb.addWorksheet(nome, { views: [{ showGridLines: false }], properties: { tabColor: { argb: cor } }, pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.1, footer: 0.1 } } }); };
-    return { ct: nova(NOME.ct, RED), fz: nova(NOME.fz, 'FF1E2A38') };
+    return { ct: nova(NOME.ct, RED), fz: nova(NOME.fz, 'FF1E2A38'), cx: nova(NOME.cx, 'FF6D28D9') };
   }
 
   function kit(ws, larguras) {
@@ -281,6 +284,171 @@
     ws.pageSetup.printArea = 'A1:J' + k.d;
   }
 
+  // ---------- CAUSAS DO ATRASO e CGE x OUTRAS BASES ----------
+  var DUR = '[h]"h"mm';
+  var emDias = function (m) { return m === null || m === undefined ? '' : m / 1440; };
+  var SITN = { 'atrasado': 'ATRASADO', 'no prazo': 'NO PRAZO', 'sem medição': 'SEM PROVA', 'sem registro': 'SEM REGISTRO' };
+  var SEMLEIT = '(nenhuma leitura antes do registro na base)';
+  var crit = function (v) { return String(v).replace(/[~*?]/g, '~$&').replace(/"/g, '""'); };
+  // [chave, título, largura]
+  var CCOLS = [['ticket', 'Número do ticket', 20], ['remessa', 'Remessa', 20], ['trecho', 'Quem registrou primeiro (CGE / Destino)', 14], ['base', 'Base analisada', 20], ['sit', 'Resultado', 14],
+    ['viagem', 'ID do veículo em que o pacote chegou à base', 20], ['chegada', 'Chegada do veículo', 17], ['deslacre', 'Deslacre', 17], ['inicio', 'Início da descarga (1º bipe após o deslacre)', 18], ['bipe', 'Bipe do pacote', 17], ['registro', 'Registro da avaria', 17],
+    ['eVeic', 'Caminhão parado: chegada → deslacre (fora das 6h)', 15], ['eIni', 'DURAÇÃO deslacre → início da descarga', 15], ['eFila', 'Início da descarga → bipe do pacote', 15], ['eBipe', 'Deslacre → bipe do pacote', 14], ['eInt', 'Bipe do pacote → registro (processo interno)', 15], ['eTot', 'Deslacre → registro (conta nas 6h)', 15],
+    ['principal', 'CAUSA PRINCIPAL', 46], ['pTempo', 'Tempo da causa principal', 12], ['pacotes', 'Pacotes bipados no veículo', 12], ['fatia', 'Parte do veículo já bipada antes', 12], ['antes', 'Leitura anterior ao registro', 30], ['difSaida', 'Saída da origem: real − previsto (min)', 13], ['difCheg', 'Chegada: real − previsto (min)', 13], ['lote', 'Registrado em lote de quantos', 11], ['horaReg', 'Hora do registro (0 a 23)', 10], ['turDesl', 'Turno do deslacre', 9], ['turReg', 'Turno do registro', 9],
+    ['g0', 'Contribuiu · Caminhão', 48], ['g1', 'Contribuiu · Descarga', 48], ['g2', 'Contribuiu · Processo interno', 56], ['g3', 'Contribuiu · Passagem pelo CGE', 48], ['g4', 'O que falta no JMS', 48], ['notaIni', 'Observação do início da descarga', 36]];
+  var CLET = {}; CCOLS.forEach(function (c, i) { CLET[c[0]] = col(i + 1); });
+
+  function causasLinhas(S, linhas) {
+    var L = linhas.filter(function (r) { return r.causas; }), ws = S.ca, fp = S.fp;
+    CCOLS.forEach(function (c, i) { ws.getColumn(i + 1).width = c[2]; });
+    cabecalho(ws, 1, 1, CCOLS.map(function (c) { return c[1]; })); ws.getRow(1).height = 46;
+    ['eIni', 'principal'].forEach(function (k) { ws.getCell(CLET[k] + '1').fill = fill(RED); });
+    var FCOLS = [['Número do ticket', 20], ['Remessa', 20], ['Quem registrou primeiro', 14], ['Base analisada', 20], ['Resultado', 14], ['Grupo', 18], ['Situação', 42], ['O que aconteceu', 110], ['Tempo', 11], ['1ª vez no pacote', 10]];
+    FCOLS.forEach(function (c, i) { fp.getColumn(i + 1).width = c[1]; });
+    cabecalho(fp, 1, 1, FCOLS.map(function (c) { return c[0]; }));
+    var lf = 2;
+    L.forEach(function (r, i) {
+      var c = r.causas, n = i + 2, row = ws.getRow(n), a = function (k) { return CLET[k] + n; };
+      var semReg = 'OR(NOT(ISNUMBER(' + a('registro') + ')),' + a('bipe') + '<=' + a('registro') + ')';
+      var entre = function (de, ate, extra, v) { return f('IF(AND(ISNUMBER(' + a(de) + '),ISNUMBER(' + a(ate) + ')),IF(AND(' + a(ate) + '>=' + a(de) + (extra ? ',' + extra : '') + '),' + a(ate) + '-' + a(de) + ',""),"")', emDias(v)); };
+      var porGrupo = function (g) { return c.fatores.filter(function (x) { return x.grupo === K.GRUPOS[g]; }).map(function (x) { return x.texto; }).join('\n'); };
+      var V = {
+        ticket: r.ticket, remessa: r.remessa, trecho: c.trecho || 'Ninguém', base: c.base, sit: SITN[c.situacao], viagem: c.viagem, chegada: data(c.chegada), deslacre: data(c.deslacre), inicio: data(c.inicio), bipe: data(c.recebido), registro: data(c.registro),
+        eVeic: entre('chegada', 'deslacre', '', K.minDe(c, 'veiculo')),
+        eIni: entre('deslacre', 'inicio', '', c.iniMin),
+        eFila: entre('inicio', 'bipe', semReg, K.minDe(c, 'fila')),
+        eBipe: entre('deslacre', 'bipe', semReg, c.ateBipeMin),
+        eInt: entre('bipe', 'registro', '', c.registro ? K.minDe(c, 'interno') : null),
+        eTot: entre('deslacre', 'registro', '', c.registro && c.totalMin !== null && c.totalMin >= 0 ? c.totalMin : null),
+        principal: c.resumo, pTempo: emDias(c.principal.min), pacotes: c.pacotesVeiculo, fatia: c.fatiaAntes, antes: c.registro ? c.antesDoRegistro || SEMLEIT : '', turDesl: c.turnoDeslacre, turReg: c.turnoRegistro,
+        difSaida: c.difSaidaMin, difCheg: c.difChegadaMin, lote: c.lote || null,
+        g0: porGrupo(0), g1: porGrupo(1), g2: porGrupo(2), g3: porGrupo(3), g4: porGrupo(4), notaIni: c.inicio ? '' : c.notaInicio
+      };
+      V.horaReg = f('IF(ISNUMBER(' + a('registro') + '),HOUR(' + a('registro') + '),"")', c.registro ? +c.registro.slice(11, 13) : '');
+      var linhasTxt = 1;
+      CCOLS.forEach(function (cc, j) {
+        var x = row.getCell(j + 1), v = V[cc[0]]; x.value = v === '' || v === undefined ? null : v; x.font = { name: FONT, size: 10 }; x.alignment = { vertical: 'top', wrapText: true };
+        if (['chegada', 'deslacre', 'inicio', 'bipe', 'registro'].indexOf(cc[0]) >= 0) x.numFmt = DH;
+        if (/^e[A-Z]/.test(cc[0]) || cc[0] === 'pTempo') x.numFmt = DUR;
+        if (cc[0] === 'fatia') x.numFmt = '0%';
+        if (cc[0] === 'eIni' || cc[0] === 'principal') x.font = { name: FONT, size: 10, bold: true };
+        if (typeof v === 'string' && v) linhasTxt = Math.max(linhasTxt, v.split('\n').reduce(function (s, t) { return s + Math.max(1, Math.ceil(t.length / (cc[2] * 1.05))); }, 0));
+      });
+      row.height = Math.min(220, Math.max(15, linhasTxt * 13.5));
+      var vistos = {};
+      c.fatores.forEach(function (x) {
+        var k = x.grupo + '|' + x.tipo, primeira = vistos[k] ? 0 : 1; vistos[k] = 1;
+        var rf = fp.getRow(lf++);
+        rf.values = [r.ticket, r.remessa, c.trecho || 'Ninguém', c.base, SITN[c.situacao], x.grupo, x.tipo, x.texto, x.min === null || x.min < 0 ? null : x.min / 1440, primeira];
+        rf.font = { name: FONT, size: 10 }; rf.getCell(9).numFmt = DUR; rf.getCell(8).alignment = { wrapText: true, vertical: 'top' };
+      });
+    });
+    var ult = Math.max(L.length + 1, 2), ultF = Math.max(lf - 1, 2);
+    ws.autoFilter = { from: 'A1', to: col(CCOLS.length) + ult };
+    fp.autoFilter = { from: 'A1', to: 'J' + ultF };
+    ws.addConditionalFormatting({ ref: CLET.sit + '2:' + CLET.sit + ult, rules: [
+      { type: 'cellIs', operator: 'equal', formulae: ['"ATRASADO"'], style: { font: { bold: true, color: { argb: 'FFB91C1C' } }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFDE2E2' } } } },
+      { type: 'cellIs', operator: 'equal', formulae: ['"NO PRAZO"'], style: { font: { bold: true, color: { argb: 'FF166534' } }, fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFD9F2E3' } } } }] });
+    return {
+      L: L,
+      rg: function (k) { return "'" + NOME.ca + "'!$" + CLET[k] + '$2:$' + CLET[k] + '$' + ult; },
+      rf: function (l) { return "'" + NOME.fp + "'!$" + l + '$2:$' + l + '$' + ultF; }
+    };
+  }
+
+  function comparaXlsx(ws, D, opts) {
+    var P = K.comparar(D.L), G = K.resumir(D.L), A = P.cge, B = P.outras, rg = D.rg, rf = D.rf;
+    var k = kit(ws, [2, 52, 17, 17, 17, 17, 17, 17, 17, 17, 2]);
+    k.cabeca('POR QUE AS OUTRAS BASES BIPAM NO PRAZO E O CGE NÃO', 'Fechamento ' + (opts.periodo || '') + ' · a mesma régua nos dois lados · só os produtos que geraram reclamação contra o CGE · detalhe na aba "' + NOME.ca + '"', RED);
+    var cnt = function (trecho, sit) { return 'COUNTIFS(' + rg('trecho') + ',"' + trecho + '"' + (sit ? ',' + rg('sit') + ',"' + sit + '"' : '') + ')'; };
+    var pctP = function (t) { return 'IFERROR(' + cnt(t, 'NO PRAZO') + '/(' + cnt(t, 'NO PRAZO') + '+' + cnt(t, 'ATRASADO') + '),"—")'; };
+    k.cartoes([{ t: 'CGE NO PRAZO', v: f(pctP('CGE'), A.pctOk === null ? '—' : A.pctOk), nfv: '0%', s: 'dos registros medidos', cor: RED }, { t: 'OUTRAS BASES NO PRAZO', v: f(pctP('Destino'), B.pctOk === null ? '—' : B.pctOk), nfv: '0%', s: 'dos registros medidos', cor: 'FF15803D' },
+      { t: 'CGE ATRASADOS', v: f(cnt('CGE', 'ATRASADO'), A.no), s: f('"de "&' + cnt('CGE') + '&" registros"', 'de ' + A.n + ' registros') }, { t: 'OUTRAS ATRASADOS', v: f(cnt('Destino', 'ATRASADO'), B.no), s: f('"de "&' + cnt('Destino') + '&" registros"', 'de ' + B.n + ' registros') }]);
+    k.secao('O QUE OS NÚMEROS MOSTRAM', 'Frases geradas na hora da exportação (não mudam se você filtrar).');
+    P.conclusoes.forEach(function (t) { ws.mergeCells('B' + k.d + ':J' + k.d); cel(ws, 'B' + k.d, t, { h: 'left', wrap: true, indent: 1, size: 11 }); ws.getRow(k.d).height = Math.max(20, Math.ceil(t.length / 150) * 17); k.d++; });
+    k.d += 2;
+
+    k.secao('ETAPA POR ETAPA · TEMPO DO MEIO (MEDIANA)', null);
+    k.cab(['Etapa', 'CGE · todos', 'Outras · todos', 'CGE · no prazo', 'CGE · atrasados', 'Outras · no prazo', 'Outras · atrasados']);
+    var campo = { veiculo: 'eVeic', inicio: 'eIni', fila: 'eFila', ateBipe: 'eBipe', interno: 'eInt', total: 'eTot' };
+    var med = function (trecho, sit, c, v) { return f('IFERROR(_xlfn.AGGREGATE(17,6,' + rg(c) + '/((' + rg('trecho') + '="' + trecho + '")' + (sit ? '*(' + rg('sit') + '="' + sit + '")' : '') + '),2),"—")', v === null ? '—' : v / 1440); };
+    P.medidas.forEach(function (m, i) {
+      var d = k.d, c = campo[m.chave];
+      cel(ws, 'B' + d, m.nome + (m.fora ? ' (fora das 6h)' : ''), { fill: m.total ? YEL : k.zebra(i), h: 'left', indent: 1, bold: true, wrap: true });
+      [['C', 'CGE', '', m.cge.todos], ['D', 'Destino', '', m.outras.todos], ['E', 'CGE', 'NO PRAZO', m.cge.ok], ['F', 'CGE', 'ATRASADO', m.cge.no], ['G', 'Destino', 'NO PRAZO', m.outras.ok], ['H', 'Destino', 'ATRASADO', m.outras.no]]
+        .forEach(function (x) { cel(ws, x[0] + d, med(x[1], x[2], c, x[3].mediana), { fill: m.total ? YEL : k.zebra(i), nf: DUR, bold: x[0] === 'C' || x[0] === 'D', size: 12 }); });
+      ws.getRow(d).height = 28; k.d++;
+    });
+    k.d += 2;
+
+    k.secao('O QUE APARECE MAIS EM UM LADO QUE NO OUTRO', 'Em quantos pacotes apareceu, entre aqueles em que dá para medir ("medíveis") · contas por fórmula.');
+    k.cab(['Situação', 'Grupo', 'CGE · pacotes', 'CGE · medíveis', '% do CGE', 'Outras · pacotes', 'Outras · medíveis', '% das outras']);
+    var MED = { 'Caminhão saiu atrasado da origem': 'difSaida', 'Caminhão chegou atrasado': 'difCheg', 'Caminhão esperou para ser deslacrado': 'eVeic', 'Descarga demorou para começar': 'eIni', 'Pacote demorou a ser bipado na descarga': 'eBipe', 'Demora entre o recebimento e o registro': 'eInt', 'Pacote ficou parado sem leitura': 'eInt', 'Passou de um turno para outro': 'eInt' };
+    P.fatores.forEach(function (g, i) {
+      var d = k.d, bg = k.zebra(i), cr = function (t) { return 'COUNTIFS(' + rf('G') + ',"' + crit(g.tipo) + '",' + rf('F') + ',$C' + d + ',' + rf('C') + ',"' + t + '",' + rf('J') + ',1)'; };
+      cel(ws, 'B' + d, g.tipo, { fill: bg, h: 'left', indent: 1, bold: true, wrap: true }); cel(ws, 'C' + d, g.grupo, { fill: bg });
+      var de = function (t) { return MED[g.tipo] ? 'COUNTIFS(' + rg('trecho') + ',"' + t + '",' + rg(MED[g.tipo]) + ',">=-1000000")' : cnt(t); };
+      cel(ws, 'D' + d, f(cr('CGE'), g.cge), { fill: bg, nf: '#,##0', bold: true }); cel(ws, 'E' + d, f(de('CGE'), g.deCge), { fill: bg, nf: '#,##0' }); cel(ws, 'F' + d, f('IFERROR(D' + d + '/E' + d + ',"—")', g.pctCge === null ? '—' : g.pctCge), { fill: bg, nf: '0%', bold: true });
+      cel(ws, 'G' + d, f(cr('Destino'), g.outras), { fill: bg, nf: '#,##0', bold: true }); cel(ws, 'H' + d, f(de('Destino'), g.deOutras), { fill: bg, nf: '#,##0' }); cel(ws, 'I' + d, f('IFERROR(G' + d + '/H' + d + ',"—")', g.pctOutras === null ? '—' : g.pctOutras), { fill: bg, nf: '0%', bold: true }); k.d++;
+    });
+    k.d += 2;
+
+    k.secao('A QUE HORAS CADA LADO REGISTRA A AVARIA', 'Registros por hora do dia.');
+    k.cab(['Hora do registro', 'CGE', 'Outras bases']);
+    var h0 = k.d;
+    for (var h = 0; h < 24; h++) {
+      var dl = k.d, bgh = k.zebra(h);
+      var porHora = function (t) { return 'COUNTIFS(' + rg('trecho') + ',"' + t + '",' + rg('horaReg') + ',' + h + ')'; };
+      cel(ws, 'B' + dl, (h < 10 ? '0' : '') + h + 'h', { fill: bgh, bold: true });
+      cel(ws, 'C' + dl, f(porHora('CGE'), A.horas[h]), { fill: bgh }); cel(ws, 'D' + dl, f(porHora('Destino'), B.horas[h]), { fill: bgh }); k.d++;
+    }
+    ws.addConditionalFormatting({ ref: 'C' + h0 + ':D' + (k.d - 1), rules: [{ type: 'dataBar', cfvo: [{ type: 'num', value: 0 }, { type: 'max' }], color: { argb: 'FFF3B4B4' }, gradient: false }] });
+    k.d += 2;
+
+    var momento = function (titulo_, trecho, g) {
+      k.secao(titulo_, 'A leitura que veio logo antes do registro da avaria.');
+      k.cab(['Leitura anterior', 'Pacotes', 'No prazo', 'Atrasados']);
+      Object.keys(g.momentos).sort(function (a, b) { return g.momentos[b].n - g.momentos[a].n; }).forEach(function (nome, i) {
+        var d = k.d, bg = k.zebra(i), base = rg('trecho') + ',"' + trecho + '",' + rg('antes') + ',"' + crit(nome) + '"', m = g.momentos[nome];
+        cel(ws, 'B' + d, nome, { fill: bg, h: 'left', indent: 1, wrap: true });
+        cel(ws, 'C' + d, f('COUNTIFS(' + base + ')', m.n), { fill: bg, bold: true }); cel(ws, 'D' + d, f('COUNTIFS(' + base + ',' + rg('sit') + ',"NO PRAZO")', m.ok), { fill: bg }); cel(ws, 'E' + d, f('COUNTIFS(' + base + ',' + rg('sit') + ',"ATRASADO")', m.no), { fill: bg }); k.d++;
+      });
+      k.d += 2;
+    };
+    momento('EM QUE MOMENTO O CGE REGISTRA', 'CGE', A);
+    momento('EM QUE MOMENTO AS OUTRAS BASES REGISTRAM', 'Destino', B);
+
+    k.secao('CADA BASE QUE REGISTROU, COM A MESMA RÉGUA', 'Tempo do meio (mediana).');
+    k.cab(['Base', 'Registros', 'No prazo', 'Atrasados', '% no prazo', 'Deslacre → bipe do pacote', 'Bipe → registro', 'Deslacre → registro']);
+    [{ base: 'CGE (nós)', t: 'CGE', g: A }].concat(P.porBase.map(function (g) { return { base: g.base, t: 'Destino', g: g }; })).forEach(function (x, i) {
+      var d = k.d, bg = x.t === 'CGE' ? SOFTRED : k.zebra(i), porBase = x.t === 'Destino';
+      var cr = rg('trecho') + ',"' + x.t + '"' + (porBase ? ',' + rg('base') + ',$B' + d : '');
+      var cond = '((' + rg('trecho') + '="' + x.t + '")' + (porBase ? '*(' + rg('base') + '=$B' + d + ')' : '') + ')';
+      var md = function (c, v) { return f('IFERROR(_xlfn.AGGREGATE(17,6,' + rg(c) + '/' + cond + ',2),"—")', v === null ? '—' : v / 1440); };
+      cel(ws, 'B' + d, x.base, { fill: bg, h: 'left', indent: 1, bold: true });
+      cel(ws, 'C' + d, f('COUNTIFS(' + cr + ')', x.g.n), { fill: bg, bold: true }); cel(ws, 'D' + d, f('COUNTIFS(' + cr + ',' + rg('sit') + ',"NO PRAZO")', x.g.ok), { fill: bg }); cel(ws, 'E' + d, f('COUNTIFS(' + cr + ',' + rg('sit') + ',"ATRASADO")', x.g.no), { fill: bg });
+      cel(ws, 'F' + d, f('IFERROR(D' + d + '/(D' + d + '+E' + d + '),"—")', x.g.pctOk === null ? '—' : x.g.pctOk), { fill: bg, nf: '0%', bold: true });
+      cel(ws, 'G' + d, md('eBipe', x.g.medidas.ateBipe.todos.mediana), { fill: bg, nf: DUR }); cel(ws, 'H' + d, md('eInt', x.g.medidas.interno.todos.mediana), { fill: bg, nf: DUR }); cel(ws, 'I' + d, md('eTot', x.g.medidas.total.todos.mediana), { fill: bg, nf: DUR }); k.d++;
+    });
+    k.d += 2;
+
+    k.secao('CAUSA PRINCIPAL DOS ATRASADOS (CGE E OUTRAS BASES)', 'A etapa que mais consumiu o tempo contado do deslacre · um pacote por linha.', INK);
+    k.cab(['Causa principal', 'Pacotes', 'Registro do CGE', 'Registro de outra base']);
+    var p0 = k.d;
+    G.principais.forEach(function (g, i) {
+      var d = k.d, bg = k.zebra(i);
+      // a coluna "CAUSA PRINCIPAL" traz nome + tempos; o nome da etapa é o começo do texto
+      var base = rg('sit') + ',"ATRASADO",' + rg('principal') + ',"' + crit(g.nome) + '*"';
+      cel(ws, 'B' + d, g.nome, { fill: bg, h: 'left', indent: 1, bold: true, wrap: true });
+      cel(ws, 'C' + d, f('COUNTIFS(' + base + ')', g.n), { fill: bg, bold: true }); cel(ws, 'D' + d, f('COUNTIFS(' + base + ',' + rg('trecho') + ',"CGE")', g.CGE), { fill: bg }); cel(ws, 'E' + d, f('COUNTIFS(' + base + ',' + rg('trecho') + ',"Destino")', g.Destino), { fill: bg }); ws.getRow(d).height = 26; k.d++;
+    });
+    if (G.principais.length) { cel(ws, 'B' + k.d, 'Total de atrasados', { bold: true, fill: YEL, h: 'left', indent: 1 }); ['C', 'D', 'E'].forEach(function (c, j) { var v = G.principais.reduce(function (s, g) { return s + [g.n, g.CGE, g.Destino][j]; }, 0); cel(ws, c + k.d, f('SUM(' + c + p0 + ':' + c + (k.d - 1) + ')', v), { bold: true, fill: YEL }); }); k.d++; }
+    k.d += 1;
+    nota(ws, k.d, 2, 9, 'O JMS não grava o motivo das demoras: as abas mostram onde o tempo passou. Início da descarga = 1º bipe de descarga da viagem a partir do deslacre. Limites: caminhão atrasado ' + K.LIM.atrasoChegada + ' min · espera para deslacrar ' + K.LIM.esperaDeslacre + ' min · descarga para começar ' + K.LIM.doca + ' min · pacote na descarga ' + K.LIM.fila + ' min · processo interno e sem leitura ' + K.LIM.interno + ' min.');
+    ws.getRow(k.d).height = 42;
+    ws.pageSetup.printArea = 'A1:K' + k.d;
+  }
+
   function preencher(S, dash, linhas, dashFim, opts) {
     var res = R.resumir(linhas), n = linhas.length, ult = Math.max(n + 1, 2);
     var rg = function (k) { return "'" + NOME.rp + "'!$" + LET[k] + '$2:$' + LET[k] + '$' + ult; };
@@ -324,6 +492,9 @@
       { type: 'cellIs', operator: 'equal', formulae: ['"RESPEITOU"'], style: cfz('FF166534', 'FFD9F2E3') },
       { type: 'cellIs', operator: 'equal', formulae: ['"NÃO RESPEITOU"'], style: cfz('FFB91C1C', 'FFFDE2E2') },
       { type: 'cellIs', operator: 'equal', formulae: ['"NÃO DÁ PARA MEDIR"'], style: cfz('FF92400E', 'FFFEF3C7') }] });
+
+    // ---------- causas por pacote e CGE x outras bases ----------
+    if (S.ca && S.cx) comparaXlsx(S.cx, causasLinhas(S, linhas), opts);
 
     // ---------- as duas partes (mesmas seções da tela) ----------
     if (S.ct && S.fz) {

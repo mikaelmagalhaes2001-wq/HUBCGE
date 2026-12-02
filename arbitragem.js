@@ -79,7 +79,7 @@ $('arConsultar').onclick = async () => {
       try {
         const hoje = new Date(), p2 = n => String(n).padStart(2, '0'), iso = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
         const fim = new Date(hoje.getTime() + 86400000), ini = new Date(hoje.getTime() - 60 * 86400000);
-        const tk = await C.consultarEmLotes(new C.AvariaDetalheApi(token, { ...op, ini: iso(ini), fim: iso(fim) }), rems, C.CFG.LOTE_REMESSAS, 'tickets de avaria', { ...cb, progresso: () => {} });
+        const tk = await C.consultarEmLotes(new C.AvariaDetalheApi(token, { ...op, ini: iso(ini), fim: iso(fim), pedidos: '' }), rems, C.CFG.LOTE_REMESSAS, 'tickets de avaria', { ...cb, progresso: () => {} });
         tk.regs.forEach(t => { const k = String(t.waybillNo || '').trim(); const a = tickets.get(k); if (!a || String(t.declareTime) < String(a.declareTime)) tickets.set(k, t); });
         log(`${tickets.size} remessa(s) com ticket de avaria encontrado.`);
       } catch (e) { if (e instanceof C.TokenInvalido || e instanceof C.Cancelado) throw e; log('Não consegui buscar os tickets de avaria (' + e.message + '). Seguindo só com os bipes.'); }

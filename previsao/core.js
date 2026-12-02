@@ -210,7 +210,17 @@
   // turno da linha: o do painel; sem ele (lista solta), o do horário conhecido
   const turnoLinha = (r) => r.turnoPainel || turnoDe(r.refDia || r.when);
   // o que já foi descarregado: viagens encerradas (sem o que ficou sem bipe) + o já bipado nas que estão descarregando
-  const descLinha = (r) => (typeof r.qtd === 'number' ? feitoBipe(r.sit, r.qtd, r.semBipe || 0, r.dx) : 0);
+  const descLinha = (r) => (r.descCarteira != null ? r.descCarteira : typeof r.qtd === 'number' ? feitoBipe(r.sit, r.qtd, r.semBipe || 0, r.dx) : 0);
+  const ONDE_PLAN = { descarregando: 'DESCARREGANDO', patio: 'NO PATIO', diferenca: 'DESCARREGADO', transito: 'EM TRANSITO', origem: 'AINDA NA ORIGEM' };
+  /** linhas da planilha = as linhas da CARTEIRA do painel (descarregado bipe a bipe no dia + pendente), para a planilha fechar com os cards */
+  function linhasDaCarteira(rows, C) {
+    if (!C || !C.linhas) return rows;
+    const porId = new Map(rows.map((r) => [r.id, r]));
+    return C.linhas.map((l) => {
+      const b = porId.get(l.id) || { id: l.id, name: l.nome, origin: l.origem || '', tipo: '', when: wallDate(l.chegada || l.plano) || new Date(0), sitTexto: ONDE_PLAN[l.onde] || 'DESCARREGADO', sec: false };
+      return Object.assign({}, b, { qtd: l.total, descCarteira: l.recebido, turnoPainel: l.turno, sitTexto: l.onde ? (ONDE_PLAN[l.onde] || b.sitTexto) : (b.sitTexto || 'DESCARREGADO') });
+    });
+  }
   function totals(rows) {
     const turnos = { T1: { vol: 0, desc: 0 }, T2: { vol: 0, desc: 0 }, T3: { vol: 0, desc: 0 } };
     for (const r of rows) { const g = turnos[turnoLinha(r)]; g.vol += typeof r.qtd === 'number' ? r.qtd : 0; g.desc += descLinha(r); }
@@ -233,7 +243,7 @@
     return `${d}/${m}`;
   }
 
-  function buildWorkbook(ExcelJS, rows, day, painel) {
+  function buildWorkbook(ExcelJS, rows, day, cart) {
     if (!rows.length) throw new Error('Nenhuma viagem com chegada planejada nesse dia.');
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Planilha1', { views: [{ showGridLines: false, zoomScale: 130 }] });
@@ -300,52 +310,13 @@
     ws.getCell('N6').value = { formula: 'SUM(N3:N5)', result: t.total };
     ws.getCell('O6').value = { formula: 'SUM(O3:O5)', result: t.DESCARREGADO };
     ws.getCell('P6').value = { formula: 'SUM(P3:P5)', result: t.pendente };
+    if (cart && cart.DIA) { // mesmos números dos cards (o descarregado de cada turno é o bipado naquele turno)
+      ['T1', 'T2', 'T3'].forEach((tn, i) => { const c = cart[tn]; if (!c) return; const r = 3 + i; ws.getCell(`N${r}`).value = c.previsto; ws.getCell(`O${r}`).value = c.recebido; ws.getCell(`P${r}`).value = c.falta; });
+      ws.getCell('N6').value = cart.DIA.previsto; ws.getCell('O6').value = cart.DIA.recebido; ws.getCell('P6').value = cart.DIA.falta;
+    }
     for (let r = 3; r <= 6; r++) for (let c = 13; c <= 16; c++) {
       const x = ws.getCell(r, c);
       x.font = { name: FONT, size: 11, bold: c > 13 || r === 6 }; x.alignment = { horizontal: c === 13 ? 'left' : 'center' }; x.border = box; if (c > 13) x.numFmt = '#,##0';
-    }
-
-    // PAINEL: o que os cartões da tela mostram (carteira do dia), no mesmo formato do resumo acima, e de onde vem a diferença
-    if (painel && painel.DIA) {
-      ws.mergeCells('M8:P8');
-      const t2 = ws.getCell('M8'); t2.value = 'Painel (o que a tela mostra)';
-      t2.font = { name: FONT, size: 12, bold: true, color: { argb: 'FFFFFFFF' } }; t2.alignment = center; t2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E2A38' } };
-      ['TURNO', 'VOLUME PREVISTO', 'DESCARREGADO', 'PENDENTE DE RECEBIMENTO'].forEach((h, i) => {
-        const c = ws.getCell(9, 13 + i); c.value = h; c.font = { name: FONT, size: 11, bold: true }; c.border = box; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-      });
-      const ord = [['T1', 10], ['T2', 11], ['T3', 12], ['DIA', 13]];
-      for (const [k, r] of ord) {
-        const c = painel[k] || { previsto: 0, recebido: 0, falta: 0 };
-        ws.getCell(`M${r}`).value = k === 'DIA' ? 'Total Geral' : k;
-        if (k === 'DIA') { ws.getCell(`N${r}`).value = { formula: 'SUM(N10:N12)', result: c.previsto }; ws.getCell(`O${r}`).value = { formula: 'SUM(O10:O12)', result: c.recebido }; }
-        else { ws.getCell(`N${r}`).value = c.previsto; ws.getCell(`O${r}`).value = c.recebido; }
-        ws.getCell(`P${r}`).value = { formula: `N${r}-O${r}`, result: c.falta };
-        for (let cc = 13; cc <= 16; cc++) { const x = ws.getCell(r, cc); x.font = { name: FONT, size: 11, bold: cc > 13 || k === 'DIA' }; x.alignment = { horizontal: cc === 13 ? 'left' : 'center' }; x.border = box; if (cc > 13) x.numFmt = '#,##0'; }
-      }
-      // diferença para a tabela da esquerda (Total Geral)
-      const dd = [
-        ['Painel − planilha (previsto)', 'N13-N6', painel.DIA.previsto - t.total],
-        ['Painel − planilha (descarregado)', 'O13-O6', painel.DIA.recebido - t.DESCARREGADO],
-        ['Painel − planilha (pendente)', 'P13-P6', painel.DIA.falta - t.pendente],
-      ];
-      dd.forEach(([n, f, v], i) => {
-        const r = 15 + i; ws.mergeCells(`M${r}:O${r}`);
-        const a = ws.getCell(`M${r}`); a.value = n; a.font = { name: FONT, size: 10, bold: true }; a.border = box;
-        const b = ws.getCell(`P${r}`); b.value = { formula: f, result: v }; b.numFmt = '#,##0;-#,##0;0'; b.font = { name: FONT, size: 10, bold: true }; b.alignment = { horizontal: 'center' }; b.border = box;
-        if (v !== 0) b.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF3B0' } };
-      });
-      const L = (painel.DIA.linhas || []), fora = L.filter((x) => !x.noPainel), dentro = L.filter((x) => x.noPainel);
-      const sm = (l, f) => l.reduce((a, x) => a + f(x), 0);
-      const ex = [
-        `Origem da diferença (dia todo): ${fora.length} veículo(s) fora desta lista somam ${sm(fora, (x) => x.total).toLocaleString('pt-BR')} pacotes previstos e ${sm(fora, (x) => x.recebido).toLocaleString('pt-BR')} já descarregados (atrasados, adiantados ou antigos que descarregaram hoje).`,
-        `Nos veículos desta lista, o previsto do painel difere da carga em ${sm(dentro, (x) => x.total - x.carga).toLocaleString('pt-BR')} pacotes (bipe acima da carga ou em outro turno) e o descarregado em ${(sm(dentro, (x) => x.recebido) - t.DESCARREGADO).toLocaleString('pt-BR')} (bipe a bipe do dia × situação da viagem).`,
-        'Painel: VOLUME PREVISTO = DESCARREGADO (bipe a bipe do dia, em qualquer veículo) + PENDENTE (o que falta dos veículos da carteira). Detalhe por veículo e conciliação completa: abas "Painel" e "Painel · veículos".',
-      ];
-      ex.forEach((txt, i) => { const r = 19 + i; ws.mergeCells(`M${r}:P${r + 0}`); const c = ws.getCell(`M${r}`); c.value = txt; c.font = { name: FONT, size: 8 }; c.alignment = { wrapText: true, vertical: 'top' }; ws.getRow(r).height = 48; });
-    } else if (painel) {
-      ws.mergeCells('M8:P8');
-      const c = ws.getCell('M8'); c.value = 'Painel: ainda lendo os bipes de descarga; esta planilha usa a conta por viagem. Baixe de novo quando o painel terminar de carregar.';
-      c.font = { name: FONT, size: 8, bold: true }; c.alignment = { wrapText: true, vertical: 'top' }; ws.getRow(8).height = 40;
     }
 
     // legenda
@@ -661,7 +632,7 @@
     return { trips, pool, semNumeros, scopes, totalVol, day: d, tol: A.tol, seguiram: A.seguiram || [] };
   }
 
-  const api = { DESC_SEM_BIPAR_MIN, seguiuDireto, emTransito, volumeDe, temNumeros, linhasDoDia, ROTULO_SEM_BIPE,DESC_MODO_JMS, DESC_USAR_ESTADO_JMS, DESC_JMS_PCT, isDesc, descarga, situacaoDesc, DESC_TOL_PCT, DESC_PARADA_MIN, minutosEscopo, analyze, rescope, analyzeTrip, SCOPES, JANELAS, turnoDe, dur, hhmm, HEADERS, TURNOS, wallDate, turnoDe, buildRows, totals, buildWorkbook, ddmm, feitoBipe, semBipeDe };
+  const api = { DESC_SEM_BIPAR_MIN, seguiuDireto, emTransito, volumeDe, temNumeros, linhasDoDia, linhasDaCarteira, ROTULO_SEM_BIPE,DESC_MODO_JMS, DESC_USAR_ESTADO_JMS, DESC_JMS_PCT, isDesc, descarga, situacaoDesc, DESC_TOL_PCT, DESC_PARADA_MIN, minutosEscopo, analyze, rescope, analyzeTrip, SCOPES, JANELAS, turnoDe, dur, hhmm, HEADERS, TURNOS, wallDate, turnoDe, buildRows, totals, buildWorkbook, ddmm, feitoBipe, semBipeDe };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.JMS_CORE = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

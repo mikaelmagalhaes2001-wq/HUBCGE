@@ -6,9 +6,9 @@
  * Caminho de cada produto: viagem que trouxe ao CGE -> deslacre no CGE -> chegada/bipe no CGE -> registro no CGE (se houve)
  *   -> expedição do CGE (turno, hora, viagem) -> deslacre na base de destino -> descarga -> registro na base de destino -> declaração. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./expcore.js'));
-  else root.AvRastreio = factory(root.ExpCore);
-})(typeof self !== 'undefined' ? self : this, function (X) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./expcore.js'), require('./avcausas.js'));
+  else root.AvRastreio = factory(root.ExpCore, root.AvCausas);
+})(typeof self !== 'undefined' ? self : this, function (X, K) {
   'use strict';
   var txt = function (v) { return v === null || v === undefined ? '' : String(v).trim(); };
   var up = function (v) { return txt(v).toUpperCase(); };
@@ -131,12 +131,23 @@
     if (r.regCGE && r.saidaCGE && r.regCGE < r.saidaCGE) al.push('Avaria bipada no CGE ANTES do bipe de expedição');
     r.alertas = al.join(' · ');
     Object.assign(r, prazo6(r));
+    // VEÍCULO em que o pacote chegou (pelo ID da viagem do bipe de recebimento): deslacre -> início da descarga
+    var veic = function (d, recebido) {
+      var v = K.inicioDescarga(d.tempos || null, d.deslacre, d.falhaDescarga);
+      v.fatiaAntes = K.fatiaAntes(d.tempos, d.deslacre, recebido);
+      v.chegadaPrevista = txt(d.prevista); v.saidaPrevista = txt(d.saidaPrevista); v.saidaReal = txt(d.saidaReal);
+      return v;
+    };
+    r.veicCGE = veic(dVinda, r.recebCGE); r.veicDest = veic(dIda, r.recebDestino);
+    r.inicioDescCGE = r.veicCGE.inicio; r.durDeslIniCGE = r.veicCGE.durMin; r.notaInicioCGE = r.veicCGE.nota;
+    r.inicioDescDestino = r.veicDest.inicio; r.durDeslIniDestino = r.veicDest.durMin;
     // linha do tempo (sem nome de colaborador)
     r.passos = L.map(function (x) {
       var marca = x === p.vinda ? 'VINDA PARA O CGE' : x === p.cheg ? 'CHEGADA AO CGE' : x === regCGE ? 'AVARIA BIPADA NO CGE' : x === p.saida ? 'SAÍDA DO CGE' : x === descDest ? 'DESCARGA NO DESTINO' : x === p.regDest ? 'AVARIA BIPADA NO DESTINO' : '';
       if (!p.saida && x === passou) marca = (marca ? marca + ' · ' : '') + 'ÚLTIMA MOVIMENTAÇÃO NO CGE (turno responsável)';
       return { data: txt(x.scanDate), tipo: txt(x.scanType), base: txt(x.inputDept), proxima: txt(x.upOrNextStation), viagem: up(x.transferCode), problema: ehProblema(x) ? tipoProblema(x) : '', marco: marca, cge: noCGE(x) };
     });
+    r.causas = K.analisar(r);
     return r;
   }
 
@@ -288,21 +299,80 @@
     var chegadaOps = function (id, onde, depois) {
       return (ops.get(id) || []).filter(function (x) { return x.operationalType === '到车打卡' && up(x.siteName) === up(onde) && (!depois || txt(x.operationalTime) >= depois); }).map(function (x) { return txt(x.operationalTime); }).sort()[0] || '';
     };
-    function desl(id, onde, depois) {
+    var cge = txt((op && op.centro) || (C.CFG && C.CFG.CGE_COD));
+    function parada(id, onde, depois) {
       if (id.charAt(0) === 'S') {
         var r = sec.get(id);
         var ch = chegadaOps(id, onde, depois);
         if (!r) return { deslacre: '', chegada: ch, nota: secFalhou ? 'erro ao ler viagens secundárias' : 'trecho secundário entre outras bases: o JMS não mostra o deslacre para o CGE' };
         if (up(r.endName) !== up(onde)) return { deslacre: '', chegada: ch, nota: 'rota secundária com várias paradas: o JMS só informa o deslacre do fim da rota (' + txt(r.endName) + ')' };
-        return { deslacre: txt(r.unlockTime), chegada: txt(r.actualArrivalTime) || ch, nota: txt(r.unlockTime) ? '' : 'viagem secundária sem deslacre no JMS' };
+        return { deslacre: txt(r.unlockTime), chegada: txt(r.actualArrivalTime) || ch, nota: txt(r.unlockTime) ? '' : 'viagem secundária sem deslacre no JMS',
+          prevista: txt(r.plannedArrivalTime), saidaPrevista: txt(r.plannedDepartureTime), saidaReal: txt(r.actualDepartureTime) || txt(r.appDepartureTime),
+          cod: up(onde) === up(base) ? cge : txt(r.endCode), sec: true };
       }
       if (semResposta.has(id)) return { deslacre: '', nota: 'erro ao consultar a viagem' };
-      var s = (paradas.get(id) || []).filter(function (x) { return up(x.networkName) === up(onde); })[0];
+      var todas = paradas.get(id) || [], origem = todas[0] || {};
+      var s = todas.filter(function (x) { return up(x.networkName) === up(onde); })[0];
       if (!s) return { deslacre: '', nota: 'a viagem não tem essa parada' };
-      return { deslacre: txt(s.unlockTime), chegada: txt(s.actualArrivalTime), nota: txt(s.unlockTime) ? '' : 'parada sem deslacre no JMS' };
+      return { deslacre: txt(s.unlockTime), chegada: txt(s.actualArrivalTime), nota: txt(s.unlockTime) ? '' : 'parada sem deslacre no JMS',
+        prevista: txt(s.plannedArrivalTime), saidaPrevista: s === origem ? '' : txt(origem.plannedDepartureTime), saidaReal: s === origem ? '' : txt(origem.actualDepartureTime),
+        cod: txt(s.networkCode) || (up(onde) === up(base) ? cge : ''), sec: false };
+    }
+    // BIPES DE DESCARGA de cada viagem em cada base (ID do veículo): só os horários do 1º bipe de cada pacote ficam guardados.
+    // Sempre em página única (a paginação do JMS repete e pula linhas). Uma falha aqui nunca derruba o resto.
+    var pedidosDesc = new Map(), listas = new Map();
+    tickets.forEach(function (t) {
+      var p = pernas(porR.get(txt(t.waybillNo)), base);
+      var legs = [[p.trCGE.id, base, undefined]];
+      // a lista da base de destino só é baixada quando foi ela que registrou a avaria primeiro (é quando a análise precisa)
+      var peloDestino = !!p.regDest && (!p.regCGE || txt(p.regDest.scanDate) < txt(p.regCGE.scanDate));
+      if (p.trDest.id && p.baseDest && peloDestino) legs.push([p.trDest.id, p.baseDest, p.trDest.carga || (p.saida ? txt(p.saida.scanDate) : '')]);
+      legs.forEach(function (l) {
+        if (!l[0]) return; var k = l[0] + '|' + up(l[1]); if (pedidosDesc.has(k)) return;
+        var d = parada(l[0], l[1], l[2]);
+        if (d.deslacre) pedidosDesc.set(k, { id: l[0], cod: d.cod, sec: !!d.sec || l[0].charAt(0) === 'S' });
+      });
+    });
+    var chaves = Array.from(pedidosDesc.keys()), proximo = 0, prontas = 0, falhasDesc = 0;
+    var primeiros = function (regs) {
+      var m = new Map();
+      regs.forEach(function (x) { var tm = txt(x.scanTime), bc = txt(x.billCode); if (tm && bc && (!m.has(bc) || tm < m.get(bc))) m.set(bc, tm); });
+      return Array.from(m.values()).sort();
+    };
+    var lerLista = async function (id, cod, ramo) {
+      var api = new C.DescargaApi(token, cod, Object.assign({}, op, { pausa: 0 }));
+      if (ramo) {
+        api.rota = 'brancTaskTrackSearchView';
+        api._req = function (pg, v) {
+          return this.fetch(C.CFG.DESCARGA_URL.replace('trackingDeatil', 'tmsBranchTrackingDetail') + '?' + new URLSearchParams({ current: pg, size: this.tamanho, shipmentNo: v, scanNetworkCode: this.cge }), { method: 'GET', headers: this.cab(), signal: this._signal() });
+        };
+      }
+      return api.lote(id);
+    };
+    async function trabDesc() {
+      while (proximo < chaves.length) {
+        var k = chaves[proximo++], q = pedidosDesc.get(k);
+        try {
+          if (!q.cod) { listas.set(k, { falha: 'o JMS não informa o código da base para ler os bipes' }); }
+          else {
+            var regs = await lerLista(q.id, q.cod, false);
+            if (q.sec) { var b = await lerLista(q.id, q.cod, true); if (b.length > regs.length) regs = b; }
+            listas.set(k, { tempos: primeiros(regs) });
+          }
+        } catch (e) { if (e instanceof C.TokenInvalido || e instanceof C.Cancelado) throw e; falhasDesc++; listas.set(k, { falha: 'erro ao ler os bipes de descarga da viagem' }); }
+        diz('bipes de descarga das viagens', ++prontas, chaves.length);
+      }
+    }
+    await Promise.all([trabDesc(), trabDesc(), trabDesc()]);
+    function desl(id, onde, depois) {
+      var d = parada(id, onde, depois), l = listas.get(id + '|' + up(onde));
+      if (l) { d.tempos = l.tempos || null; d.falhaDescarga = l.falha || ''; }
+      else if (d.deslacre) d.falhaDescarga = 'não lido: a avaria não foi registrada primeiro nesta base';
+      return d;
     }
     var linhas = tickets.map(function (t) { var r = rastrear(t, porR.get(txt(t.waybillNo)), desl, base); t._rast = r; return r; });
-    return { linhas: linhas, viagens: { principais: principais.size, secundarias: secundarias.size, secundariasAchadas: sec.size, semResposta: semResposta.size, erroSecundarias: secFalhou || '' } };
+    K.marcarLotes(linhas);
+    return { linhas: linhas, descargas: { pedidas: chaves.length, falhas: falhasDesc }, viagens: { principais: principais.size, secundarias: secundarias.size, secundariasAchadas: sec.size, semResposta: semResposta.size, erroSecundarias: secFalhou || '' } };
   }
 
   /** SEGMENTAÇÃO (regra do usuário): "o que reclamaram contra nós" x "o que o CGE fez". Cada número aparece em um lado só. */

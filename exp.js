@@ -137,7 +137,7 @@ async function garantirCabecalhosVarr() {
 
 // ---------- análise pela viagem de saída (vale para D-2, varredura e lista) ----------
 async function analisarViagens(flagged) {
-  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {}; } catch (_) {}
+  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {};; if (cfg.base && /[\/:@]|\d+\.\d+\.\d+/.test(cfg.base)) delete cfg.base; /* o sorter guarda o endereço dele na mesma chave 'cfg' */ } catch (_) {}
   log(`Analisando a viagem de saída de ${flagged.length} remessas (histórico de bipes, sacas, carga, lacre e saída das viagens)...`);
   const det = await C.gerarExpDetalhe(token, flagged, { base: cfg.base, scanSite: cfg.scanSite, janelaDias: cfg.janela, signal: ctrl.signal, fetch: fetchJms, aprendidos: await aprendidos() }, { log, progresso });
   det.linhas.forEach(l => { l['Passagem no CGE'] = /Erro na consulta/i.test(l['Diagnóstico'] || '') ? 'Erro' : (/Sem passagem|Sem histórico/i.test(l['Diagnóstico'] || '') || l['Situação da saca'] === 'Sem passagem no CGE' ? 'Não' : 'Sim'); });
@@ -156,7 +156,7 @@ const dhc = s => (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s || '') ? s.slice(8,
 async function rastrearCaminhao(remessas, historico) {
   CAM = null; $('expCaminhao').disabled = true; mostrarCaminhao();
   try {
-    let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {}; } catch (_) {}
+    let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {};; if (cfg.base && /[\/:@]|\d+\.\d+\.\d+/.test(cfg.base)) delete cfg.base; /* o sorter guarda o endereço dele na mesma chave 'cfg' */ } catch (_) {}
     const base = cfg.base || C.CFG.BASE, baseCod = cfg.cge || C.CFG.CGE_COD;
     const ids = Array.from(new Set(remessas.map(x => String(x).trim().toUpperCase()).filter(Boolean)));
     log(`Procurando em qual caminhão saiu cada uma das ${ids.length} remessas (lê o que cada caminhão do CGE carregou)...`);
@@ -283,7 +283,7 @@ $('expGerar').onclick = async () => {
 async function gerarLista() {
   const rem = C.parseLista($('expLista').value);
   if (!rem.length) return alert('Cole pelo menos uma remessa.');
-  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {}; } catch (_) {}
+  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {};; if (cfg.base && /[\/:@]|\d+\.\d+\.\d+/.test(cfg.base)) delete cfg.base; /* o sorter guarda o endereço dele na mesma chave 'cfg' */ } catch (_) {}
   try { await chrome.runtime.sendMessage({ tipo: 'regras' }); } catch (_) {}
   ctrl = new AbortController(); $('expGerar').disabled = true; $('expCancelar').disabled = false; $('expDetalhado').disabled = true; $('log').textContent = '';
   progresso(0.02, 'Iniciando...');
@@ -314,7 +314,7 @@ async function gerarLista() {
 async function gerarVarredura() {
   const dia = $('expDia').value;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return alert('Informe o dia considerado.');
-  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {}; } catch (_) {}
+  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {};; if (cfg.base && /[\/:@]|\d+\.\d+\.\d+/.test(cfg.base)) delete cfg.base; /* o sorter guarda o endereço dele na mesma chave 'cfg' */ } catch (_) {}
   try { await chrome.runtime.sendMessage({ tipo: 'regras' }); } catch (_) {}
   ctrl = new AbortController(); $('expGerar').disabled = true; $('expCancelar').disabled = false; $('expExportar').disabled = true; $('expDetalhado').disabled = true; $('log').textContent = '';
   progresso(0.02, 'Iniciando...');
@@ -447,7 +447,7 @@ async function exportarDetalhado(auto) {
   if (!dados || !dados.flagged.length) return;
   await lerToken();
   if (!token) return alert('Sem token. Abra o JMS (e navegue em alguma tela) e clique em Atualizar.');
-  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {}; } catch (_) {}
+  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {};; if (cfg.base && /[\/:@]|\d+\.\d+\.\d+/.test(cfg.base)) delete cfg.base; /* o sorter guarda o endereço dele na mesma chave 'cfg' */ } catch (_) {}
   const proprio = !ctrl; if (proprio) ctrl = new AbortController(); $('expGerar').disabled = true; $('expDetalhado').disabled = true; $('expCancelar').disabled = false;
   try {
     log(dados.det ? 'Usando o histórico já consultado...' : `Detalhando ${dados.flagged.length} remessas (histórico de bipes e viagens)...`);

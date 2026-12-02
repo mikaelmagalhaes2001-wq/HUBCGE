@@ -18,17 +18,17 @@
   const hojeBR = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   const ontem = () => W.somaDia(hojeBR(), -1);
   const valor = (ind, v) => (v === null || v === undefined ? '—' : ind.tipo === 'pct' ? pc(v) : ind.tipo === 'min' ? dur(v) : nf(v));
-  const semana7 = () => Array.from({ length: 7 }, (_, i) => W.somaDia(S.dia, i - 6));
 
   /** o que há guardado do dia: leitura do JMS + produção lida direto no sorter (qualquer uma das duas já aparece) */
   function registro(dia) {
     const j = S.dias[dia], srv = S.srv[dia] || (j && j.srv), bip = S.bip[dia] || (j && j.bip), bat = S.bat[dia] || (j && j.bat), cons = S.cons[dia] || (j && j.cons);
     if (!j && !srv) return null;
-    return j ? Object.assign({}, j, { srv, bip, bat, cons }) : { dia, lidoEm: srv.lidoEm, avisos: [], falhas: 0, soSorter: true, srv };
+    // o manual (bipagens) pode ficar pronto antes das viagens e dos relatórios: vai junto mesmo sem a leitura do JMS do dia
+    return j ? Object.assign({}, j, { srv, bip, bat, cons }) : { dia, lidoEm: srv.lidoEm, avisos: [], falhas: 0, soSorter: true, srv, bip, bat, cons };
   }
   function resumo(dia) {
     const r = registro(dia); if (!r) return null;
-    const chave = dia + '|' + r.lidoEm + '|' + (r.srv ? r.srv.lidoEm : '') + '|' + (r.bip ? r.bip.lidoEm + r.bip.completa : '') + (r.bat ? r.bat.lidoEm : '') + (r.cons ? r.cons.lidoEm : '') + '|' + (r.esteira ? r.esteira.feitas.length : 0) + '|' + S.aut.size;
+    const chave = dia + '|' + r.lidoEm + '|' + (r.srv ? r.srv.lidoEm : '') + '|' + (r.bip ? r.bip.lidoEm + r.bip.completa + (r.bip.feitas || []).length : '') + (r.bat ? r.bat.lidoEm : '') + (r.cons ? r.cons.lidoEm : '') + '|' + (r.esteira ? r.esteira.feitas.length : 0) + '|' + S.aut.size;
     const c = S.resumos[dia]; if (c && c.chave === chave) return c.v;
     const v = W.resumir(r, S.aut); S.resumos[dia] = { chave, v }; return v;
   }
@@ -41,7 +41,8 @@
     if ((ind.id === 'receb' && r.receb) || (ind.id === 'exped' && r.exped)) return `lendo as bipagens do dia: ${lidasBip(dia)} de 48 horas`;
     if (['receb', 'chegadas', 'deslacre', 'tdesc'].includes(ind.id)) return r.receb ? 'sem veículo com esse dado no turno' : 'viagens não lidas';
     if (ind.id === 'aderencia' && r.exped) return 'nenhuma saída com horário para medir';
-    if (['exped', 'aderencia', 'tcarga'].includes(ind.id)) return r.exped ? 'sem veículo com esse dado no turno' : 'viagens não lidas';
+    if (ind.id === 'aderlacre' && r.exped) return 'nenhuma saída com lacre para medir';
+    if (['exped', 'aderencia', 'aderlacre', 'tcarga'].includes(ind.id)) return r.exped ? 'sem veículo com esse dado no turno' : 'viagens não lidas';
     if (ind.id === 'rejeito' && r.srv) { const x = resumo(dia).DIA.sorter; if (x && x.manual === null) return motivoManual(dia); }
     if (ind.id === 'sorter' && r.srv) { const x = resumo(dia).DIA.sorter; if (x && x.manual === null) return motivoManual(dia); if (x && x.batidos === null) return motivoBatidos(dia); if (x && !x.proc) return motivoUnicos(dia); }
     if (['sorter', 'rejeito'].includes(ind.id)) return r.srv ? 'sem volume no turno' : sorterVazio(dia) ? 'o servidor do sorter não tem produção neste dia' : 'leitura obrigatória do sorter pendente';
@@ -178,45 +179,6 @@
     return b && !b.refazer ? b.feitas.length : 0;
   }
 
-  /** o quanto dá para confiar em cada número: com o que ele foi conferido ('ok'), diferença ('ruim') ou fonte única ('um') */
-  function conferencia(id, x) {
-    const r = registro(S.dia) || {};
-    const bip = (f, nome) => {
-      if (!f) return null;
-      const bom = !f.horasDiferentes && f.iguais === f.comparados && !f.falhas;
-      return { cls: bom ? 'ok' : 'ruim', t: `${nome}: ${f.horas - f.horasDiferentes} de ${f.horas} horas iguais ao JMS · ${f.iguais} de ${f.comparados} viagens grandes batem com a lista da própria viagem (±2%)${f.falhas ? ' · ' + f.falhas + ' viagem(ns) sem leitura' : ''}` };
-    };
-    if (id === 'receb' && x.receb) {
-      const f = x.receb.veiculos; if (!f) return null;
-      return { cls: f.falhas ? 'ruim' : 'ok', t: `${nf(f.comBipe)} veículos, cada um pela própria lista de bipes de descarga${f.repetidos ? ` · ${nf(f.repetidos)} pacotes em mais de um veículo contados uma vez` : ''}${f.falhas ? ` · ${f.falhas} viagem(ns) sem leitura: o total pode estar abaixo` : ''}` };
-    }
-    if (id === 'exped' && x.exped) return bip(x.exped.fluxo, 'Bipagens');
-    if ((id === 'tdesc' && x.receb) || (id === 'tcarga' && x.exped)) { const f = (id === 'tdesc' ? x.receb : x.exped).fluxo; return f ? { cls: f.iguais === f.comparados ? 'ok' : 'ruim', t: `Bipes: ${f.iguais} de ${f.comparados} viagens iguais nas duas telas do JMS` } : { cls: 'um', t: 'Só a lista de bipes de cada viagem' }; }
-    if (['sorter', 'rejeito'].includes(id) && x.sorter) {
-      const s = x.sorter, dv = ((r.bip && r.bip.divergencias) || []).filter((t) => t.startsWith('descarga'));
-      const extra = [];
-      if (s.manual !== null) extra.push(dv.length ? `rejeito manual com diferença em ${dv.length} hora(s) ou no dia` : 'rejeito manual igual ao JMS hora a hora');
-      if (id === 'sorter' && s.proc) extra.push('sem repetição, conferido pacote a pacote');
-      let cls = 'um', txt = 'Só o servidor do sorter (JMS não lido)';
-      if (s.jms) {
-        const d = Math.abs(s.passagens - s.jms.passagens), dr = Math.abs(s.rejeitos - s.jms.rejeitos);
-        cls = d <= s.passagens * 0.001 && dr <= 2 ? 'ok' : 'ruim';
-        txt = !d && !dr ? 'Servidor do sorter = JMS' : `Sorter × JMS: diferença de ${nf(d)} nos processados e ${nf(dr)} nos rejeitos`;
-      }
-      if (dv.length && s.manual !== null) cls = 'ruim';
-      return { cls, t: [txt].concat(extra).join(' · ') };
-    }
-    if (id === 'manual' && x.sacas) { const e = r.esteira; return !e || !e.completa ? { cls: 'um', t: 'Cruzamento com a esteira em andamento' } : e.divergencias.length ? { cls: 'ruim', t: `Cruzamento com ${e.divergencias.length} hora(s) diferente(s)` } : { cls: 'ok', t: `Cruzado pacote a pacote: ${nf(e.passagensLidas)} passagens, sem diferença` }; }
-    if (id === 'chip' && x.sacas) return { cls: r.sacas && r.sacas.completo ? 'um' : 'ruim', t: r.sacas && r.sacas.completo ? `Relatório de sacas lido inteiro (${nf(r.sacas.linhas.length)}) · fonte única` : 'Relatório de sacas incompleto' };
-    if (id === 'chegadas' || id === 'aderencia') {
-      const t = resumoTec(id, x), nome = id === 'chegadas' ? 'chegada' : 'saída';
-      if (!t || !t.lidos) return { cls: 'um', t: `Rastreamento x Techis (${nome}): ` + (S.tecErro ? 'não consegui consultar a Techis (' + S.tecErro + ')' : 'consultando a Techis…') };
-      return { cls: t.diverge.length ? 'ruim' : t.ok.length ? 'ok' : 'um', t: `Rastreamento x Techis (${nome}): ${t.ok.length} OK · ${t.diverge.length} com divergência · ${t.sem.length} sem rastreio, de ${t.n}${t.diverge.length || t.sem.length ? ' (cada um no detalhe)' : ''}` };
-    }
-    if (id === 'deslacre') return { cls: 'um', t: 'Horário do check-in e do deslacre (JMS) · a Techis não registra deslacre' };
-    return null;
-  }
-
   /** as duas informações de apoio de cada indicador */
   function apoio(id, x) {
     const R = x.receb, E = x.exped;
@@ -227,7 +189,8 @@
     if (id === 'manual' && x.sacas) { const s = x.sacas; return s.manuais === null ? [`${nf(s.total)} sacas criadas no turno`, 'esteira + manuais'] : [`${pc(s.pctManual)} das ${nf(s.total)} sacas · ${nf(s.itensManuais)} pacotes`, `${nf(s.daEsteira)} sacas saíram da esteira`]; }
     if (id === 'chip' && x.sacas) { const c = x.sacas.chip; return [`${nf(c.comChip)} de ${nf(c.autorizadas)} com chip`, `${nf(c.rafia)} em ráfia · meta 95%`]; }
     if (id === 'exped' && E) return [`${E.fluxo ? nf(E.fluxo.sacas) + ' sacas · ' + nf(E.bipes) + ' bipagens · ' + nf(emAcao(E.fluxo)) + ' veículos carregando no turno' : nf(E.veiculosBipados) + ' viagens com bipe (parcial)'}`, `${E.saidas.veiculos === 1 ? '1 veículo saiu' : nf(E.saidas.veiculos) + ' veículos saíram'} no turno, com ${nf(E.saidas.volume)} pacotes`];
-    if (id === 'aderencia' && E) { const a = E.aderencia; return [`${a.dentro} de ${a.medidas} saídas planejadas no turno`, [a.atrasadas ? a.atrasadas + ' atrasadas' : '', a.naoSairam ? a.naoSairam + ' não saíram' : '', a.adiantadas ? a.adiantadas + ' adiantadas (contam na janela)' : '', a.semHora ? a.semHora + ' sem horário (fora da conta)' : ''].filter(Boolean).join(' · ') || 'todas na janela']; }
+    if (id === 'aderencia' && E) { const a = E.aderencia; return [`${a.dentro} de ${a.medidas} saídas planejadas no turno (pela saída/checkout)${a.lacre ? ' · pelo lacre ' + a.lacre.dentro + ' de ' + a.lacre.medidas : ''}`, [a.atrasadas ? a.atrasadas + ' atrasadas' : '', a.naoSairam ? a.naoSairam + ' não saíram' : '', a.adiantadas ? a.adiantadas + ' adiantadas (contam na janela)' : '', a.semHora ? a.semHora + ' sem horário (fora da conta)' : ''].filter(Boolean).join(' · ') || 'todas na janela']; }
+    if (id === 'aderlacre' && E && E.aderencia.lacre) { const a = E.aderencia.lacre; return [`${a.dentro} de ${a.medidas} saídas planejadas no turno (pelo lacre)`, [a.atrasadas ? a.atrasadas + ' atrasadas' : '', a.adiantadas ? a.adiantadas + ' adiantadas (contam na janela)' : '', a.semLacre ? a.semLacre + ' sem horário de lacre (fora da conta)' : ''].filter(Boolean).join(' · ') || 'todas na janela']; }
     if (id === 'tcarga' && E) { const t = E.carga; return [`Média de ${t.n} veículos que começaram aqui · mediana ${dur(t.mediana)} · ${t.pph ? nf(t.pph) + ' pct/h' : '—'}`, [t.emAndamento ? t.emAndamento + ' em andamento' : '', t.viraram ? t.viraram + ' não terminaram até 23:59 (fora da média)' : '', t.semDuracao ? t.semDuracao + ' com bipe único (fora da média)' : ''].filter(Boolean).join(' · ') || 'do 1º bipe até 95% dos pacotes lidos']; }
     return ['', ''];
   }
@@ -294,59 +257,33 @@
       um(nf(a.noHorario), 'no horário', 'verde'); um(nf(a.adiantadas), 'adiantadas (contam na janela)', 'azul');
       um(nf(a.atrasadas), 'atrasadas', a.atrasadas ? 'laranja' : 'cinza'); um(nf(a.naoSairam), 'não saíram', a.naoSairam ? 'vermelho' : 'cinza');
       se(a.semHora, 'saíram sem horário (fora da conta)', 'amarelo');
+      if (a.lacre) { um(`${a.lacre.dentro} de ${a.lacre.medidas}`, `pelo lacre: ${a.lacre.pct == null ? '—' : pc(a.lacre.pct)} na janela`, 'azul'); se(a.lacre.semLacre, 'sem horário de lacre (fora da conta pelo lacre)', 'amarelo'); }
       barra = [[a.noHorario, 'verde', 'no horário'], [a.adiantadas, 'azul', 'adiantadas'], [a.atrasadas, 'laranja', 'atrasadas'], [a.naoSairam, 'vermelho', 'não saíram']];
+    } else if (id === 'aderlacre' && E && E.aderencia.lacre) {
+      const a = E.aderencia.lacre;
+      um(`${a.dentro} de ${a.medidas}`, 'lacradas na janela', 'cinza');
+      um(nf(a.noHorario), 'no horário', 'verde'); um(nf(a.adiantadas), 'adiantadas (contam na janela)', 'azul'); um(nf(a.atrasadas), 'atrasadas', a.atrasadas ? 'laranja' : 'cinza');
+      se(a.semLacre, 'sem horário de lacre (fora da conta)', 'amarelo');
+      barra = [[a.noHorario, 'verde', 'no horário'], [a.adiantadas, 'azul', 'adiantadas'], [a.atrasadas, 'laranja', 'atrasadas']];
     } else { const ap = apoio(id, x).filter(Boolean); if (ap.length) nota.push(ap.join(' · ')); }
     return { blocos: b, barra: barra.filter((q) => q[0] > 0), nota: nota.join(' ') };
   }
-  const temJanela = (ind, x) => ind.id === 'aderencia' && !!(x && x.exped && x.exped.aderencia.previstas);
+  const temJanela = (ind, x) => (ind.id === 'aderencia' || ind.id === 'aderlacre') && !!(x && x.exped && x.exped.aderencia.previstas);
   function visualHtml(v) {
     const tot = v.barra.reduce((n, q) => n + q[0], 0);
     return `${tot ? `<span class="aw-comp-barra" role="img" aria-label="${esc(v.barra.map((q) => q[2] + ' ' + nf(q[0])).join(', '))}">${v.barra.map((q) => `<i class="c-${q[1]}" style="flex:${q[0]} 1 0" title="${esc(q[2])}: ${nf(q[0])} (${pc(q[0] / tot)})"></i>`).join('')}</span>` : ''}${v.linhas ? `<span class="aw-comps">${v.linhas.map((l) => `<span class="aw-lin c-${l.cor}${l.sub ? ' sub' : ''}"><small>${esc(l.r)}</small><b>${l.v}</b><em>${l.p}</em></span>`).join('')}</span>` : ''}<span class="aw-blocos">${v.blocos.map((q) => `<span class="c-${q[2]}"><b>${esc(q[0])}</b><small>${esc(q[1])}</small></span>`).join('')}</span>${v.nota ? `<span class="aw-nota">${esc(v.nota)}</span>` : ''}`;
   }
 
-  function serieDe(ind, turno) {
-    const dias = semana7(), vals = dias.map((d) => { const r = resumo(d); return r ? ind.ler(r[turno]) : null; });
-    const validos = vals.filter((v) => v !== null && v !== undefined);
-    const mx = ind.tipo === 'pct' ? (ind.id === 'rejeito' ? Math.max(0.05, ...validos) : 1) : Math.max(1, ...validos);
-    const anteriores = vals.slice(0, 6).filter((v) => v !== null && v !== undefined);
-    const rot = (v) => (ind.tipo === 'pct' ? (100 * v).toFixed(ind.id === 'rejeito' ? 1 : 0).replace('.', ',') : ind.tipo === 'min' ? dur(v).replace(' min', 'm') : v >= 1000 ? (v / 1000).toFixed(v >= 100000 ? 0 : 1).replace('.', ',') + 'k' : nf(v));
-    return { dias, vals, mx, rot, media: anteriores.length ? W.media(anteriores) : null, n: anteriores.length };
-  }
-  function grafico(ind, turno) {
-    const { dias, vals, mx, rot, media, n } = serieDe(ind, turno);
-    return {
-      media, n,
-      html: `<div class="aw-graf" role="img" aria-label="${esc(ind.nome)}, ${W.NOME[turno]}, últimos 7 dias: ${dias.map((d, i) => br(d) + ' ' + valor(ind, vals[i])).join('; ')}">${ind.meta ? `<s style="bottom:calc(14px + (100% - 28px) * ${ind.meta / mx})"></s>` : ''}${dias.map((d, i) => {
-        const v = vals[i], ha = v !== null && v !== undefined;
-        return `<span class="${d === S.dia ? 'sel' : ''} ${ha ? '' : 'sem'}" title="${br(d)} (${semana(d)}): ${ha ? valor(ind, v) : motivo(ind, d)}"><i><em style="bottom:${ha ? 100 * Math.min(1, v / mx) : 0}%">${ha ? rot(v) : '–'}</em><u style="height:${ha ? Math.max(2, 100 * Math.min(1, v / mx)) : 0}%"></u></i><b>${br(d)}</b></span>`;
-      }).join('')}</div>`
-    };
-  }
-
-  /** seta contra a média dos dias anteriores do mesmo turno (null se não há base para comparar) */
-  function comparacao(ind, v, g) {
-    if (v === null || v === undefined || g.media === null || g.n < 2) return null;
-    const dif = v - g.media, bom = ind.menor ? dif <= 0 : dif >= 0;
-    const txt = ind.tipo === 'pct' ? (100 * Math.abs(dif)).toFixed(1).replace('.', ',') + ' p.p.' : g.media ? Math.round(100 * Math.abs(dif) / g.media) + '%' : '';
-    if (!txt) return null;
-    const igual = txt === '0%' || txt === '0,0 p.p.', neutro = igual || ind.id === 'chegadas';
-    return { txt: (igual ? '=' : dif >= 0 ? '▲' : '▼') + ' ' + txt, cls: neutro ? '' : bom ? 'ok' : 'ruim', base: `vs ${g.n} dias`, dica: `média dos ${g.n} dias anteriores: ${valor(ind, g.media)}` };
-  }
-
   function bloco(ind, x, turno) {
-    const v = x ? ind.ler(x) : null, ha = v !== null && v !== undefined, ap = x ? apoio(ind.id, x) : ['', ''], g = grafico(ind, turno);
+    const v = x ? ind.ler(x) : null, ha = v !== null && v !== undefined, ap = x ? apoio(ind.id, x) : ['', ''];
     let cls = '';
     if (ha && ind.meta) cls = v >= ind.meta ? 'ok' : 'ruim';
-    const k = comparacao(ind, v, g);
-    const comp = k ? `<span class="aw-comp ${k.cls}" title="${k.dica}">${k.txt} <small>${k.base}</small></span>` : '';
     const aberto = S.aberto && S.aberto.id === ind.id && S.aberto.turno === turno;
     return `<button type="button" class="aw-ind ${turno.toLowerCase()} ${aberto ? 'aberto' : ''}" data-id="${ind.id}" data-turno="${turno}" aria-expanded="${aberto}" aria-label="${esc(ind.nome)}, ${turno === 'DIA' ? 'total do dia' : turno}">
       <span class="aw-turnocab"><b>${W.NOME[turno]}</b><small>${W.JANELA[turno]}</small></span>
-      <span class="aw-val"><strong class="${cls}">${valor(ind, v)}</strong><small>${ha ? esc(ind.unid) : esc(motivo(ind, S.dia))}</small>${comp}</span>
+      <span class="aw-val"><strong class="${cls}">${valor(ind, v)}</strong><small>${ha ? esc(ind.unid) : esc(motivo(ind, S.dia))}</small></span>
       <span class="aw-vis">${x && (ha || temJanela(ind, x) || temComposicao(ind, x)) ? visualHtml(visual(ind.id, x)) : ap[0] ? `<span class="aw-nota">${esc(ap[0])}</span>` : ''}</span>
-      <span class="aw-mov">${x ? listaDoCartao(ind.id, x).map((m) => `<span><b>${esc(m.t)}</b>${m.ids.slice(0, 6).map((i) => `<code>${esc(i)}</code>`).join('')}${m.ids.length > 6 ? `<code>+${m.ids.length - 6} no detalhe</code>` : ''}</span>`).join('') : ''}</span>
-      ${((c) => `<span class="aw-conf ${c ? c.cls : ''}">${c ? (c.cls === 'ok' ? '✓ ' : c.cls === 'ruim' ? '! ' : '○ ') + esc(c.t) : ''}</span>`)(ha ? conferencia(ind.id, x) : null)}
-      ${g.html}</button>`;
+      <span class="aw-mov">${x ? listaDoCartao(ind.id, x).map((m) => `<span><b>${esc(m.t)}</b>${m.ids.slice(0, 6).map((i) => `<code>${esc(i)}</code>`).join('')}${m.ids.length > 6 ? `<code>+${m.ids.length - 6} no detalhe</code>` : ''}</span>`).join('') : ''}</span></button>`;
   }
 
   // ---------- detalhe ----------
@@ -427,7 +364,8 @@
     }
     if (id === 'chip' && x.sacas) t('Sacas em ráfia para base autorizada', ['Hora', 'Saca', 'Destino', 'Pacotes'], x.sacas.chip.listaRafia.map((s) => [s.hm, esc(s.saca), esc(s.destino), nf(s.itens)]));
     if (id === 'exped' && E && !E.fluxo) t('Pacotes carregados no turno, por veículo', ['Veículo', 'Destino', 'Carregados no turno', 'Total do veículo'], E.porVeiculo.map((v) => [veic(v), esc(v.destino), nf(v.pacotes), nf(v.total)]));
-    if (id === 'aderencia' && E) t(`Janelas de expedição do turno (no horário = até ${W.TOL} min depois do planejado)`, ['Veículo', 'Destino', 'Saída planejada', 'Saída real', 'Diferença', 'Situação', 'Rastreamento JMS x Techis'], E.aderencia.itens.map((v) => [veic(v), esc(v.destino), dh(v.plano, d), dh(v.saida, d), v.atraso === null ? '—' : (v.atraso > 0 ? '+' : '') + dur(v.atraso), `<span class="${v.sit === 'no horário' || v.sit === 'adiantada' ? 'ok' : v.sit === 'saiu sem horário no JMS' ? '' : 'ruim'}">${v.sit}</span>`, celulaTec(v, 'saida')]));
+    if (id === 'aderencia' && E) t(`Janelas de expedição do turno (no horário = até ${W.TOL} min depois do planejado)`, ['Veículo', 'Destino', 'Saída planejada', 'Saída real (checkout)', 'Diferença', 'Situação', 'Lacre', 'Diferença pelo lacre', 'Situação pelo lacre', 'Rastreamento JMS x Techis'], E.aderencia.itens.map((v) => [veic(v), esc(v.destino), dh(v.plano, d), dh(v.saida, d), v.atraso === null ? '—' : (v.atraso > 0 ? '+' : '') + dur(v.atraso), `<span class="${v.sit === 'no horário' || v.sit === 'adiantada' ? 'ok' : v.sit === 'saiu sem horário no JMS' ? '' : 'ruim'}">${v.sit}</span>`, dh(v.lacre, d), v.atrasoLacre === null ? '—' : (v.atrasoLacre > 0 ? '+' : '') + dur(v.atrasoLacre), `<span class="${v.sitLacre === 'no horário' || v.sitLacre === 'adiantada' ? 'ok' : v.sitLacre === 'sem lacre' ? '' : 'ruim'}">${v.sitLacre}</span>`, celulaTec(v, 'saida')]));
+    if (id === 'aderlacre' && E) t(`Janelas de expedição do turno pelo lacre (no horário = até ${W.TOL} min depois do planejado)`, ['Veículo', 'Destino', 'Saída planejada', 'Lacre', 'Diferença', 'Situação', 'Saída real (checkout)'], E.aderencia.itens.map((v) => [veic(v), esc(v.destino), dh(v.plano, d), dh(v.lacre, d), v.atrasoLacre === null ? '—' : (v.atrasoLacre > 0 ? '+' : '') + dur(v.atrasoLacre), `<span class="${v.sitLacre === 'no horário' || v.sitLacre === 'adiantada' ? 'ok' : v.sitLacre === 'sem lacre' ? '' : 'ruim'}">${v.sitLacre}</span>`, dh(v.saida, d)]));
     if (id === 'tcarga' && E) t('Tempo de carregamento por veículo (maior primeiro)', ['Veículo', 'Destino', '1º bipe', '95% lido', 'Tempo', 'Pacotes', 'Último bipe'], E.carga.itens.map((v) => [veic(v), esc(v.destino), dh(v.de, d), dh(v.ate, d), '<b>' + dur(v.min) + '</b>', nf(v.bipes), dh(v.ultimo, d)]));
     if (id === 'tdesc' && R && R.fluxo) fluxoTabela(R.fluxo, 'Situação de cada veículo no turno (a média acima usa só os que começaram aqui)', false);
     if (id === 'tcarga' && E && E.fluxo) fluxoTabela(E.fluxo, 'Situação de cada veículo no turno (a média acima usa só os que começaram aqui)', true);
@@ -444,7 +382,8 @@
     manual: 'sacas do relatório de ensacamento cujo número não aparece em nenhum resultado da esteira. Saca mista (a esteira começou e o resto entrou fora dela) conta como da esteira.',
     chip: 'mesma regra e lista do módulo Utilização de Sacas: com chip sobre o total das bases autorizadas, meta 95%. Aqui o turno segue os horários acima.',
     exped: 'tela Consulta das bipagens do JMS (digitalização de carregamento, base MG CGE), hora a hora; cada pacote conta uma vez no dia. Veículos que saíram: pela hora de saída.',
-    aderencia: `viagens com saída planejada no turno que saíram até ${W.TOL} min depois do planejado (adiantada conta na janela). Não saiu conta contra. Saiu sem horário (o JMS mostra chegada ou deslacre numa parada seguinte, mas não a hora da saída) fica fora da conta.`,
+    aderencia: `Medida em DOIS momentos contra a mesma saída planejada: (1) a saída registrada do veículo (checkout, é o número principal) e (2) o lacre da carga, mostrado ao lado. Viagens com saída planejada no turno que saíram até ${W.TOL} min depois do planejado (adiantada conta na janela). Não saiu conta contra. Saiu sem horário (o JMS mostra chegada ou deslacre numa parada seguinte, mas não a hora da saída) fica fora da conta.`,
+    aderlacre: `a mesma saída planejada da aderência, medida pelo horário do LACRE da carga (fechamento) em vez da saída registrada do veículo. No horário = lacrada até ${W.TOL} min depois do planejado (adiantada conta na janela). Sem horário de lacre fica fora da conta.`,
     tcarga: 'do 1º bipe até o bipe que completa 95% dos pacotes carregados no veículo; pausas no meio contam. Entra no turno em que começou. Carga em andamento fica fora.'
   };
   REGRAS.aderencia += ` Rastreamento: a saída do JMS contra a saída do CGE marcada pela Techis; OK com até ${W.TOL} min de diferença.`;
@@ -478,17 +417,14 @@
   // no Total vão só os quadros que consolidam; as listas veículo a veículo já estão inteiras nos três turnos ao lado
   const NO_TOTAL = ['sorter', 'rejeito', 'manual', 'chip'];
   function modeloPng(ind) {
-    const r = resumo(S.dia), series = W.COLUNAS.map((t) => serieDe(ind, t));
-    // mesma escala nos três turnos, para as barras poderem ser comparadas na imagem; o Total tem a escala dele
-    const escala = Math.max(...series.slice(0, 3).map((s) => s.mx));
-    return { nome: ind.nome, regra: REGRAS[ind.id], escala, meta: ind.meta || 0, turnos: W.COLUNAS.map((t, i) => {
-      const x = r[t], v = ind.ler(x), ha = v !== null && v !== undefined, s = series[i];
+    const r = resumo(S.dia);
+    return { nome: ind.nome, regra: REGRAS[ind.id], turnos: W.COLUNAS.map((t) => {
+      const x = r[t], v = ind.ler(x), ha = v !== null && v !== undefined;
       // nos indicadores de veículo o Total leva os quadros consolidados (por situação e por equipamento)
       const todas = listasPng(ind.id, x), consolidadas = todas.filter((q) => /Resumo por situação|Pacotes por turno|De onde saíram|De quais veículos/.test(q.titulo));
       const doTotal = t !== 'DIA' || NO_TOTAL.includes(ind.id) ? todas : consolidadas, comLista = doTotal.length > 0;
-      return { t, nome: W.NOME[t], escala: t === 'DIA' ? s.mx : escala, janela: W.JANELA[t], valor: valor(ind, v), unid: ha ? ind.unid : motivo(ind, S.dia), cls: ha && ind.meta ? (v >= ind.meta ? 'ok' : 'ruim') : '',
-        comp: comparacao(ind, v, s), visual: ha || temJanela(ind, x) || temComposicao(ind, x) ? visual(ind.id, x) : null, apoio: [].concat(listaDoCartao(ind.id, x).map((m) => (m.ids.length ? m.t.replace(/:$/, '') + ': ' + m.ids.join(', ') : m.t)), ((c) => (c ? [(c.cls === 'ok' ? '✓ ' : c.cls === 'ruim' ? '! ' : '○ ') + c.t] : []))(ha ? conferencia(ind.id, x) : null)),
-        serie: s.dias.map((d, k) => ({ v: s.vals[k], rot: s.vals[k] === null || s.vals[k] === undefined ? '–' : s.rot(s.vals[k]), dia: br(d), sel: d === S.dia })),
+      return { t, nome: W.NOME[t], janela: W.JANELA[t], valor: valor(ind, v), unid: ha ? ind.unid : motivo(ind, S.dia), cls: ha && ind.meta ? (v >= ind.meta ? 'ok' : 'ruim') : '',
+        visual: ha || temJanela(ind, x) || temComposicao(ind, x) ? visual(ind.id, x) : null, apoio: listaDoCartao(ind.id, x).map((m) => (m.ids.length ? m.t.replace(/:$/, '') + ': ' + m.ids.join(', ') : m.t)),
         listas: doTotal, semLista: !ha ? motivo(ind, S.dia) : comLista ? '' : 'A lista do dia inteiro é a soma das listas dos três turnos ao lado.' };
     }) };
   }
@@ -507,6 +443,8 @@
     const um = async (nome, desenharCanvas) => { if (passo) passo(saida.length + 1, modelos.length + 1); await new Promise((r) => setTimeout(r, 20)); saida.push([nome, await window.AWPNG.paraPng(desenharCanvas())]); };
     await um(arquivo(0, 'Resumo geral'), () => window.AWPNG.resumo(modelos, m));
     for (let i = 0; i < modelos.length; i++) await um(arquivo(i + 1, modelos[i].nome), () => window.AWPNG.indicador(modelos[i], m));
+    const reg = registro(S.dia), B = reg && reg.cons && reg.cons.backlog;
+    if (B) saida.push([arquivo(modelos.length + 1, 'Backlog de turno'), await new Promise((ok) => imagemBacklog(B).toBlob(ok, 'image/png'))]);
     return saida;
   }
   async function exportarTudo() {
@@ -539,12 +477,12 @@
   }
 
   /** versão que o Chrome carregou (a do motor); a tela é lida direto da pasta e pode estar na frente */
-  const VERSAO_TELA = '2.114.0';
+  const VERSAO_TELA = '2.122.0';
   const versaoRodando = () => { try { return chrome.runtime.getManifest().version || ''; } catch (_) { return ''; } };
   /** o motor lê em segundo plano: a barra de leitura do JMS acompanha o que ele informa */
   function barraDoMotor() {
     const P = window.JMSProg, m = S.motor || {}; if (!P) return;
-    if (m.estado === 'lendo' && !S.semMotor && !S.motorAntigo) P.etapa(m.total > 1 ? m.feitas : 0, m.total > 1 ? m.total : 0, `Lendo ${NOME_ETAPA[m.etapa] || (m.etapa === 'rapida' ? 'as viagens e os relatórios' : 'o JMS')} de ${br(m.dia)}`);
+    if (m.estado === 'lendo' && !S.semMotor && !S.motorAntigo) P.etapa(m.total > 1 ? m.feitas : 0, m.total > 1 ? m.total : 0, `Lendo ${(m.fase === 'manual' ? 'o manual' : NOME_ETAPA[m.etapa]) || (m.etapa === 'rapida' ? 'as viagens e os relatórios' : 'o JMS')} de ${br(m.dia)}`);
     else P.fim();
   }
   function situacao() {
@@ -553,18 +491,21 @@
     let barra = null, cls = 'espera';
     if (m.estado === 'lendo') {
       cls = 'lendo';
-      const nomes = { sorter: 'relatório da esteira', sacas: 'relatório de sacas', causas: 'causa do rejeito', viagens: 'viagens e bipes', bipagem: 'bipagens da base, hora a hora', batidos: 'batidos carregados, viagem a viagem', batidosSorter: 'batidos: quais passaram no sorter', extras: 'viagens que só aparecem nas bipagens', esteira: 'cruzando pacotes com a esteira' };
-      p.push(`Lendo o dia ${br(m.dia)}: ${nomes[m.fase] || m.fase}${m.total > 1 ? ` (${m.feitas} de ${m.total}${m.fase === 'esteira' || m.fase === 'bipagem' ? ' horas' : ''})` : ''}`);
+      const nomes = { sorter: 'relatório da esteira', sacas: 'relatório de sacas', causas: 'causa do rejeito', viagens: 'viagens e bipes', bipagem: 'bipagens da base, hora a hora', manual: 'o manual do dia (balanças), hora a hora', batidos: 'batidos carregados, viagem a viagem', batidosSorter: 'batidos: quais passaram no sorter', extras: 'viagens que só aparecem nas bipagens', esteira: 'cruzando pacotes com a esteira' };
+      p.push(`Lendo o dia ${br(m.dia)}: ${nomes[m.fase] || m.fase}${m.total > 1 ? ` (${m.feitas} de ${m.total}${['esteira', 'bipagem', 'manual'].includes(m.fase) ? ' horas' : ''})` : ''}`);
       if (m.total > 1) barra = m.feitas / m.total;
       if (Date.now() - m.em > 3 * 60e3) p.push('sem avanço há alguns minutos; o motor retoma sozinho');
     } else if (m.estado === 'sem-sessao') { cls = 'erro'; p.push(m.msg); }
     else if (m.estado === 'erro') { cls = 'erro'; p.push(`Falha ao ler ${m.dia ? br(m.dia) : ''}: ${m.msg}. Tento de novo em 1 minuto.`); }
     else if (m.estado === 'desligado') p.push('Coleta automática desligada.');
     else if (m.estado === 'em-dia') {
-      const faltam = semana7().filter(sorterPendente).length;
-      cls = faltam ? 'erro' : 'ok';
-      p.push(faltam ? `JMS em dia, mas falta a leitura obrigatória do sorter em ${faltam} ${faltam === 1 ? 'dia' : 'dias'} da semana.` : 'Todos os dias da semana lidos e guardados.');
+      const falta = sorterPendente(S.dia);
+      cls = falta ? 'erro' : 'ok';
+      p.push(falta ? 'JMS em dia, mas falta a leitura obrigatória do sorter deste dia.' : 'Dia lido e guardado.');
     }
+    const pedido = S.releitura && S.releitura.dia === S.dia ? S.releitura : null;
+    const hora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    if (pedido) p.unshift(pedido.fim ? `Releitura concluída às ${hora(pedido.fim)}` : `Releitura pedida às ${hora(pedido.pedidoEm)}: os números anteriores ficam na tela até cada parte ser relida`);
     if (r) p.push(`Dia ${br(S.dia)}: ${r.soSorter ? 'só o sorter foi lido' : 'JMS lido em ' + br(r.lidoEm.slice(0, 10)) + ' às ' + r.lidoEm.slice(11, 16)}${r.srv ? ' · sorter lido em ' + br(r.srv.lidoEm.slice(0, 10)) + ' às ' + r.srv.lidoEm.slice(11, 16) : ''}`);
     // o Chrome lê as telas direto da pasta, mas o motor só muda quando a extensão é recarregada
     S.motorAntigo = versaoRodando() !== '' && versaoRodando() !== VERSAO_TELA;
@@ -573,8 +514,15 @@
     $('awEstado').className = 'aw-estado ' + cls;
     $('awEstado').innerHTML = `<i></i><span>${esc(p.join(' · ') || 'aguardando o motor começar…')}</span>${barra === null ? '' : `<progress max="1" value="${barra}"></progress>`}${S.semMotor || S.motorAntigo ? '<button type="button" data-recarregar>Recarregar a extensão</button>' : ''}`;
     const avisos = [];
+    const cob = r && r.bip && r.bip.completa && r.bip.cobertura;
+    const coberto = !!cob && !cob.descarga.fora.length && !cob.carga.fora.length;
     if (r) {
-      avisos.push(...(r.avisos || []));
+      // veículo que falhou na 1ª etapa e foi lido pelas bipagens deixa de ser aviso
+      avisos.push(...(r.avisos || []).filter((a) => !(coberto && /sem a lista de bipes após/.test(a))));
+      if (cob) for (const [nome, c] of [['descarga', cob.descarga], ['carregamento', cob.carga]]) {
+        if (c.fora.length) avisos.push(`${c.fora.length} viagem(ns) com bipe de ${nome} no dia sem os dados do veículo: ${c.fora.slice(0, 5).map((v) => v.id + ' (' + nf(v.bipes) + ' bipes)').join(', ')}. Clique em “Reler o dia”.`);
+        if (c.parciais.length && !(r.parciais || []).length) avisos.push(`${c.parciais.length} viagem(ns) com a lista de ${nome} incompleta no JMS: ${c.parciais.slice(0, 5).map((v) => v.id + ' (' + nf(v.lidas) + ' de ' + nf(v.total) + ')').join(', ')}.`);
+      }
       if (r.sacas && r.sacas.ultima && r.sacas.ultima < '23:00') avisos.push(`O relatório de sacas do JMS vai só até ${r.sacas.ultima} neste dia: confira se houve montagem depois disso.`);
       if (r.esteira && r.esteira.divergencias.length) avisos.push('Conferência da esteira com diferença em ' + r.esteira.divergencias.length + ' hora(s): ' + r.esteira.divergencias.slice(0, 3).join('; ') + (r.esteira.divergencias.length > 3 ? '…' : ''));
       if (r.srv && r.srv.problemas.length) avisos.push('Servidor do sorter com diferença interna: ' + r.srv.problemas.slice(0, 3).join('; '));
@@ -601,15 +549,96 @@
     if (r && r.sorter) selos.push([r.sorter.confere, r.sorter.confere ? `Esteira: horas somam o total do dia (${nf(r.sorter.doDia[0])})` : 'Esteira: horas não somam o total do dia']);
     if (r && r.sacas) selos.push([r.sacas.completo, r.sacas.completo ? `Sacas: ${nf(r.sacas.linhas.length)} lidas, relatório completo` : 'Sacas: leitura incompleta']);
     if (r && r.causas) selos.push([!r.causas.divergencias.length, r.causas.divergencias.length ? 'Causa do rejeito: ver avisos' : `Causa do rejeito: ${nf(r.causas.rejeitos)} rejeitos, motivos conferidos nas 24 horas`]);
-    if (r && r.receb && r.exped) { const x = resumo(S.dia).DIA; selos.push([!r.falhas, r.falhas ? `Viagens: ${r.falhas} falha(s) de leitura` : `Veículos no dia: ${nf(x.receb.chegadas.veiculos)} chegaram ao CGE e ${nf(x.exped.saidas.veiculos)} saíram · leitura sem falha`]); }
+    if (cob) {
+      const ok = coberto && !cob.descarga.parciais.length && !cob.carga.parciais.length;
+      selos.push([ok, `Veículos: ${nf(cob.descarga.lidas)} de ${nf(cob.descarga.viagensComBipe)} com bipe de descarga e ${nf(cob.carga.lidas)} de ${nf(cob.carga.viagensComBipe)} com bipe de carga foram lidos${ok ? '' : ' · ver avisos'}`]);
+    }
+    if (r && r.receb && r.exped) { const x = resumo(S.dia).DIA; selos.push([!r.falhas || coberto, r.falhas && !coberto ? `Viagens: ${r.falhas} falha(s) de leitura` : `Veículos no dia: ${nf(x.receb.chegadas.veiculos)} chegaram ao CGE e ${nf(x.exped.saidas.veiculos)} saíram · leitura sem falha`]); }
     if (r && r.esteira && r.esteira.completa) selos.push([!r.esteira.divergencias.length, r.esteira.divergencias.length ? 'Cruzamento com a esteira: ver avisos' : `Cruzamento: ${nf(r.esteira.passagensLidas)} passagens conferidas hora a hora`]);
     $('awSelos').innerHTML = selos.map(([ok, tx]) => `<span class="${ok ? 'ok' : 'ruim'}">${ok ? '✓' : '!'} ${esc(tx)}</span>`).join('');
+  }
+
+  // ---------- backlog de turno para turno ----------
+  /** as linhas do quadro, iguais na tela e na imagem: [rótulo, valor de cada bloco, total do dia, tipo] */
+  function linhasBacklog(B) {
+    const soma = (f) => B.blocos.reduce((n, b) => n + f(b), 0);
+    const l = (rotulo, f, total, tipo) => ({ r: rotulo, v: B.blocos.map(f), t: total === undefined ? soma(f) : total, tipo: tipo || '' });
+    const linhas = [
+      l('Backlog que veio do turno anterior', (b) => b.entrada, 0, 'saldo'),
+      l('+ Recebido no turno (1º bipe de descarga)', (b) => b.recebido),
+      l('− Processado do que chegou no turno', (b) => b.procDoTurno),
+      l('− Processado do backlog', (b) => b.procDoBacklog),
+      l('− Carregado direto, sem passar no processo (do turno)', (b) => b.diretoDoTurno),
+      l('− Carregado direto, sem passar no processo (do backlog)', (b) => b.diretoDoBacklog),
+      l('= Backlog que passa para o turno seguinte', (b) => b.saida, B.total.pendente, 'saldo forte'),
+      l('destes, os que chegaram neste turno e não saíram até 23:59', (b) => b.pendenteDoTurno, undefined, 'sub'),
+      l('Processado no turno, pela hora do processamento', (b) => b.partes.sorter + b.partes.manual + b.partes.batidos, undefined, 'titulo'),
+      l('no sorter', (b) => b.partes.sorter, undefined, 'sub'),
+      l('batidos fora do sorter', (b) => b.partes.batidos, undefined, 'sub'),
+      l('rejeito manual fora do sorter', (b) => b.partes.manual, undefined, 'sub'),
+      l('sem bipe de descarga neste dia (veio de antes ou entrou sem bipe)', (b) => b.semDescarga, undefined, 'sub')
+    ];
+    if (B.ontem) linhas.push(l('deste, estava parado no fim do dia anterior', (b) => b.semDescargaDeOntem, undefined, 'sub'));
+    return linhas;
+  }
+  function notasBacklog(B) {
+    const T = B.total, n = [`Contado pacote a pacote, cada um uma vez. Recebidos no dia ${nf(T.recebido)} = ${nf(T.procDoRecebido)} processados + ${nf(T.diretoDoRecebido)} carregados direto + ${nf(T.pendente)} parados às 23:59.`];
+    n.push('O recebido do backlog conta o 1º bipe de descarga de cada pacote NO DIA, de qualquer origem: inclui os bipados sem veículo e os que já tinham sido descarregados em dia anterior e foram bipados de novo. Por isso pode ser maior que o Recebimento, que conta o pacote só no dia em que ele saiu do veículo pela 1ª vez.');
+    if (T.antesDoBipe) n.push(`${nf(T.antesDoBipe)} saíram em hora anterior ao próprio bipe de descarga (bipe lançado depois): no backlog entram e saem na hora do bipe.`);
+    if (T.processadoDepoisDeSair) n.push(`${nf(T.processadoDepoisDeSair)} foram carregados antes de passar no processo: saem do backlog na hora do carregamento.`);
+    if (B.ontem) n.push(`Dos ${nf(B.ontem.pendente)} parados no fim do dia anterior: ${nf(B.ontem.processado)} processados, ${nf(B.ontem.direto)} carregados direto, ${nf(B.ontem.rebipado)} bipados de novo na descarga e ${nf(B.ontem.aindaParado)} continuam sem movimento neste dia.`);
+    else n.push('O dia anterior não foi lido com esta versão: o que veio de antes aparece só como “sem bipe de descarga neste dia”.');
+    return n;
+  }
+  function desenharBacklog(r) {
+    const el = $('awBacklog'); if (!el) return;
+    if (!r) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    const B = r.DIA && registro(S.dia) && registro(S.dia).cons && registro(S.dia).cons.backlog;
+    const topo = (sub) => `<header><div><h2>Backlog de turno para turno</h2><p>${esc(sub)}</p></div>${B ? '<button type="button" data-copiar-backlog>Baixar imagem</button>' : ''}</header>`;
+    if (!B) {
+      const c = registro(S.dia).cons;
+      el.innerHTML = topo('Tudo o que foi recebido e processado, com o que sobra em cada virada') + `<p class="aw-vazio">${esc(c ? 'Este dia foi lido com a versão anterior. Clique em “Reler o dia” para calcular o backlog.' : 'Ainda sem número: ' + motivoUnicos(S.dia) + '. O backlog só aparece com a leitura inteira.')}</p>`;
+      return;
+    }
+    el.innerHTML = topo(B.furos.length ? 'ATENÇÃO: as contas não fecharam; não use estes números' : 'Contas conferidas: entrada + recebido − saídas = saída em todos os turnos') +
+      (B.furos.length ? `<div class="aw-avisos">${B.furos.map((f) => `<p>⚠ ${esc(f)}</p>`).join('')}</div>` : '') +
+      `<table><thead><tr><th>Movimento (pacotes)</th>${B.blocos.map((b) => `<th>${esc(b.nome)}<small>${esc(b.janela)}</small></th>`).join('')}<th>Dia<small>00:00–24:00</small></th></tr></thead><tbody>${linhasBacklog(B).map((l) => `<tr class="${l.tipo}"><td>${esc(l.r)}</td>${l.v.map((v) => `<td>${nf(v)}</td>`).join('')}<td>${nf(l.t)}</td></tr>`).join('')}</tbody></table>` +
+      `<ul>${notasBacklog(B).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`;
+  }
+  /** a mesma tabela em imagem, para enviar */
+  function imagemBacklog(B) {
+    const L = linhasBacklog(B), notas = notasBacklog(B), W0 = 1600, cv = document.createElement('canvas'), g = cv.getContext('2d');
+    const fonte = (t, p) => { g.font = `${p || 400} ${t}px "Segoe UI", sans-serif`; };
+    const quebra = (txt, larg) => { const out = []; let a = ''; for (const w of txt.split(' ')) { if (a && g.measureText(a + ' ' + w).width > larg) { out.push(a); a = w; } else a = a ? a + ' ' + w : w; } if (a) out.push(a); return out; };
+    fonte(18); const blocoNotas = notas.map((n) => quebra(n, W0 - 80));
+    const H0 = 190 + L.length * 40 + blocoNotas.reduce((n, l) => n + l.length * 26 + 6, 0) + 30;
+    cv.width = W0; cv.height = H0;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W0, H0);
+    g.fillStyle = '#1E2A38'; g.fillRect(0, 0, W0, 90);
+    g.fillStyle = '#fff'; fonte(30, 700); g.fillText('MG CGE · Backlog de turno para turno', 40, 42);
+    fonte(18); g.fillText(`${semana(S.dia)}, ${br(S.dia)}/${S.dia.slice(0, 4)} · ${B.furos.length ? 'CONTAS NÃO FECHARAM: NÃO ENVIAR' : 'contas conferidas pacote a pacote'}`, 40, 72);
+    const X = [40, 690, 870, 1050, 1230, 1410], LW = 180;
+    g.fillStyle = '#1C2733'; fonte(18, 700); g.fillText('Movimento (pacotes)', X[0], 128);
+    B.blocos.concat({ nome: 'Dia', janela: '00:00–24:00' }).forEach((b, i) => { g.textAlign = 'right'; fonte(18, 700); g.fillStyle = '#1C2733'; g.fillText(b.nome, X[i + 1] + LW - 30, 122); fonte(14); g.fillStyle = '#667385'; g.fillText(b.janela, X[i + 1] + LW - 30, 142); g.textAlign = 'left'; });
+    g.fillStyle = '#1E2A38'; g.fillRect(40, 152, W0 - 80, 2);
+    let y = 154;
+    for (const l of L) {
+      if (/saldo/.test(l.tipo)) { g.fillStyle = /forte/.test(l.tipo) ? '#FDF0DC' : '#F4F6F9'; g.fillRect(40, y, W0 - 80, 40); }
+      g.fillStyle = l.tipo === 'sub' ? '#667385' : '#1C2733'; fonte(l.tipo === 'sub' ? 16 : 18, /forte|titulo/.test(l.tipo) ? 700 : 400);
+      g.fillText(l.r, l.tipo === 'sub' ? 66 : 48, y + 27);
+      g.textAlign = 'right'; l.v.concat(l.t).forEach((v, i) => g.fillText(nf(v), X[i + 1] + LW - 30, y + 27)); g.textAlign = 'left';
+      y += 40; g.fillStyle = '#E4E8EE'; g.fillRect(40, y - 1, W0 - 80, 1);
+    }
+    y += 30; fonte(18); g.fillStyle = '#44515E';
+    for (const linhas of blocoNotas) { for (const s of linhas) { g.fillText(s, 40, y); y += 26; } y += 6; }
+    return cv;
   }
 
   const GRUPO = {};
   for (const k of ['receb', 'chegadas', 'deslacre', 'tdesc']) GRUPO[k] = ['receb', 'Recebimento'];
   for (const k of ['sorter', 'rejeito', 'manual', 'chip']) GRUPO[k] = ['sorter', 'Sorter e sacas'];
-  for (const k of ['exped', 'aderencia', 'tcarga']) GRUPO[k] = ['exped', 'Expedição'];
+  for (const k of ['exped', 'aderencia', 'aderlacre', 'tcarga']) GRUPO[k] = ['exped', 'Expedição'];
   function desenhar() {
     $('awTitulo').textContent = `${S.dia === ontem() ? 'Ontem' : 'Dia'}, ${semana(S.dia)} ${br(S.dia)}`;
     $('awData').value = S.dia; $('awData').max = ontem();
@@ -624,18 +653,19 @@
     const card = S.aberto && r ? $('awTurnos').querySelector(`[data-card="${S.aberto.id}"]`) : null;
     if (card) card.after(det);
     desenharDetalhe();
+    desenharBacklog(r);
   }
 
   // ---------- leitura do sorter feita pela própria tela ----------
   const agoraBR = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23' }).format(new Date());
-  /** lê direto no sorter (somente o resumo, GET) o que ainda falta: primeiro o dia da tela, depois o resto da semana */
+  /** lê direto no sorter (somente o resumo, GET) o que ainda falta do dia da tela; nenhum outro dia */
   async function lerSorterAgora() {
     const C = window.WESLEYCOLETA;
     if (DEMO || !C) return;
     if (S.lendoSorter) { S.lerDeNovo = true; return; }
     S.lendoSorter = { dia: S.dia, feitos: 0, total: 0 };
     try {
-      const dias = [S.dia].concat(semana7().filter((d) => d !== S.dia).reverse());
+      const dias = [S.dia];
       const g = await chrome.storage.local.get(dias.map((d) => 'awSrv:' + d).concat('cfg', 'awSrvEstado'));
       const hoje = agoraBR().slice(0, 10);
       // lido antes da 1 h do dia seguinte ainda pode estar recebendo registros
@@ -665,11 +695,13 @@
   // ---------- dados ----------
   async function carregar() {
     if (DEMO) { desenhar(); return; }
-    const dias = semana7();
-    const g = await chrome.storage.local.get(dias.map((d) => 'awDia:' + d).concat(dias.map((d) => 'awSrv:' + d), dias.map((d) => 'awBip:' + d), dias.map((d) => 'awBat:' + d), dias.map((d) => 'awCons:' + d), 'awSrvEstado', 'awMotor', 'awCfg', 'sacasListaAutorizados'));
-    S.dias = {}; S.srv = {}; S.bip = {}; S.bat = {}; S.cons = {}; for (const d of dias) { if (g['awCons:' + d]) S.cons[d] = g['awCons:' + d]; if (g['awBat:' + d]) S.bat[d] = g['awBat:' + d]; if (g['awBip:' + d]) S.bip[d] = g['awBip:' + d]; if (g['awDia:' + d]) S.dias[d] = g['awDia:' + d]; if (g['awSrv:' + d]) S.srv[d] = g['awSrv:' + d]; }
+    const dia = S.dia;
+    const g = await chrome.storage.local.get(['awDia:', 'awSrv:', 'awBip:', 'awBat:', 'awCons:'].map((p) => p + dia).concat('awSrvEstado', 'awMotor', 'awCfg', 'awReler', 'sacasListaAutorizados'));
+    if (dia !== S.dia) return;   // a tela já mudou de dia: a carga dele é outra
+    S.dias = {}; S.srv = {}; S.bip = {}; S.bat = {}; S.cons = {};
+    for (const [mapa, p] of [[S.dias, 'awDia:'], [S.srv, 'awSrv:'], [S.bip, 'awBip:'], [S.bat, 'awBat:'], [S.cons, 'awCons:']]) if (g[p + dia]) mapa[dia] = g[p + dia];
     S.srvEstado = g.awSrvEstado || null;
-    S.motor = g.awMotor || null; S.cfg = g.awCfg || {};
+    S.motor = g.awMotor || null; S.cfg = g.awCfg || {}; S.releitura = g.awReler || null;
     S.aut = new Set(g.sacasListaAutorizados && g.sacasListaAutorizados.length ? g.sacasListaAutorizados : window.SACAS.OBRIGATORIAS);
     desenhar();
     lerTechis();
@@ -684,7 +716,7 @@
   async function irPara(dia) {
     if (!dia || dia > ontem()) return;
     S.dia = dia; S.aberto = null;
-    if (!DEMO) await chrome.storage.local.set({ awPedido: dia, awAlvo: dia });
+    if (!DEMO) await chrome.storage.local.set({ awAlvo: dia });
     await carregar(); lerSorterAgora(); avisarMotor('wesley:rodar');
   }
 
@@ -696,6 +728,11 @@
       S.aberto = mesmo ? null : { id: b.dataset.id, turno: b.dataset.turno, aba: 0 }; S.pagina = 0; desenhar();
       if (S.aberto) $('awDetalhe').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+    $('awBacklog').addEventListener('click', (e) => {
+      if (!e.target.closest('[data-copiar-backlog]')) return;
+      const c = registro(S.dia).cons; if (!c || !c.backlog) return;
+      imagemBacklog(c.backlog).toBlob((b) => baixar(b, arquivo(11, 'Backlog de turno')), 'image/png');
+    });
     $('awDetalhe').addEventListener('click', (e) => {
       if (e.target.closest('[data-fechar]')) { S.aberto = null; desenhar(); return; }
       const a = e.target.closest('[data-aba]'); if (a) { S.aberto.aba = +a.dataset.aba; S.pagina = 0; desenharDetalhe(); return; }
@@ -705,7 +742,7 @@
       const b = e.target.closest('[data-sorter]'); if (!b || DEMO) return;
       b.disabled = true; b.textContent = 'Lendo o sorter…';
       await chrome.storage.local.remove('awSrvEstado');   // tira a pausa de 5 minutos
-      await chrome.storage.local.set({ awPedido: S.dia, awAlvo: S.dia });
+      await chrome.storage.local.set({ awAlvo: S.dia });
       lerSorterAgora(); avisarMotor('wesley:rodar');
     });
     $('awAnt').addEventListener('click', () => irPara(W.somaDia(S.dia, -1)));
@@ -714,12 +751,13 @@
     $('awOntem').addEventListener('click', () => irPara(ontem()));
     $('awExportar').addEventListener('click', exportarTudo);
     $('awRefazer').addEventListener('click', async () => {
-      const r = S.dias[S.dia];
-      if (!DEMO && S.srv[S.dia]) await chrome.storage.local.set({ ['awSrv:' + S.dia]: Object.assign({}, S.srv[S.dia], { refazer: true }) });
-      if (!DEMO && S.bip[S.dia]) await chrome.storage.local.set({ ['awBip:' + S.dia]: Object.assign({}, S.bip[S.dia], { refazer: true }) });
-      if (!DEMO) await chrome.storage.local.remove('awSrvEstado');
-      if (!DEMO) { if (r) await chrome.storage.local.set({ ['awDia:' + S.dia]: Object.assign({}, r, { refazer: true }) }); await chrome.storage.local.set({ awPedido: S.dia, awAlvo: S.dia, awCfg: Object.assign({}, S.cfg, { ativo: true, pediu: true }) }); }
-      lerSorterAgora(); avisarMotor('wesley:rodar');
+      if (DEMO) return;
+      const botao = $('awRefazer'), texto = botao.textContent, dia = S.dia;
+      botao.disabled = true; botao.textContent = 'Parando a leitura atual…';
+      let r = null; try { r = await chrome.runtime.sendMessage({ tipo: 'wesley:reler', dia }); } catch (_) {}
+      botao.disabled = false; botao.textContent = texto;
+      S.semMotor = !(r && r.ok);
+      await carregar(); lerSorterAgora();
     });
     $('awAuto').addEventListener('change', async (e) => {
       S.cfg = Object.assign({}, S.cfg, { auto: e.target.checked, pediu: false });
@@ -728,9 +766,9 @@
     });
     if (DEMO) { if (window.WESLEYDEMO) window.WESLEYDEMO(S, ontem()); desenhar(); return; }
     const { awCfg } = await chrome.storage.local.get('awCfg');
-    await chrome.storage.local.set({ awCfg: Object.assign({ auto: true }, awCfg || {}, { ativo: true }), awPedido: '', awAlvo: '' });
+    await chrome.storage.local.set({ awCfg: Object.assign({ auto: true }, awCfg || {}, { ativo: true }), awAlvo: '' });
     let espera = null;
-    chrome.storage.onChanged.addListener((c, a) => { if (a !== 'local') return; if (Object.keys(c).some((k) => k.startsWith('awDia:') || k.startsWith('awBip:') || k.startsWith('awBat:') || k.startsWith('awCons:') || k.startsWith('awSrv') || k.startsWith('awTec:') || k === 'awMotor')) { clearTimeout(espera); espera = setTimeout(carregar, 300); } });
+    chrome.storage.onChanged.addListener((c, a) => { if (a !== 'local') return; if (Object.keys(c).some((k) => k.startsWith('awDia:') || k.startsWith('awBip:') || k.startsWith('awBat:') || k.startsWith('awCons:') || k.startsWith('awSrv') || k.startsWith('awTec:') || k === 'awMotor' || k === 'awReler')) { clearTimeout(espera); espera = setTimeout(carregar, 300); } });
     $('awEstado').addEventListener('click', (e) => { if (e.target.closest('[data-recarregar]')) chrome.runtime.reload(); });
     await carregar(); lerSorterAgora(); avisarMotor('wesley:rodar');
     // com a tela aberta e o sorter fora de alcance, tenta de novo a cada minuto

@@ -26,17 +26,17 @@
 
   function cliente(ctx) {
     const f = ctx.fetch || ((u, o) => root.fetch(u, o));
-    async function req(caminho, rota, { q, corpo } = {}) {
+    async function req(caminho, rota, { q, corpo, tentativas = 4, limiteMs = 90000 } = {}) {
       let ultimo = '';
-      for (let t = 0; t < 4; t++) {
-        if (t) await dorme([1500, 4000, 9000][t - 1]);
+      for (let t = 0; t < tentativas; t++) {
+        if (t) await dorme(ctx.semEspera ? 0 : [1500, 4000, 9000][t - 1] || 9000);
         if (ctx.parar && ctx.parar()) throw new Error('interrompido');
         try {
           const init = { method: corpo ? 'POST' : 'GET', headers: { authToken: ctx.token, lang: 'PT', langType: 'PT', timezone: 'GMT-0300', routeName: rota, 'Content-Type': 'application/json;charset=UTF-8' } };
           if (corpo) init.body = JSON.stringify(corpo);
           // tempo limite por consulta (o fetch que passa pela aba do JMS não aceita sinal de cancelamento)
           let relogio;
-          const limite = new Promise((_, no) => { relogio = setTimeout(() => no(new Error('sem resposta em 90 s')), 90000); });
+          const limite = new Promise((_, no) => { relogio = setTimeout(() => no(new Error('sem resposta em ' + Math.round(limiteMs / 1000) + ' s')), ctx.limiteMs || limiteMs); });
           let r, j;
           try {
             r = await Promise.race([f(GW + caminho + (q ? '?' + new URLSearchParams(q) : ''), init), limite]);
@@ -236,20 +236,67 @@
   }
 
   // ---------- viagens ----------
-  /** lista de bipes de uma viagem na base, sempre em página única (a paginação do JMS repete e pula linhas) */
+  /* Lista de bipes de uma viagem na base. Primeiro em página única. Viagem grande não responde assim (medido em 30/11:
+     38.649 linhas, a consulta de 50.000 estourava o tempo e o veículo ficava de fora). Aí lê em partes: a paginação do JMS
+     repete e pula linhas (na 1ª passada vieram 29.947 diferentes), então soma passadas de tamanhos diferentes, descartando
+     as repetidas, ATÉ as linhas diferentes fecharem com o total que o próprio JMS informa (fechou na 4ª passada). */
+  const TAMANHOS = [5000, 4000, 3000, 7000, 2500, 6000, 3500, 4500, 2000, 8000, 5500, 6500, 1500, 9000, 1000, 7500];
+  const fatal = (e) => e instanceof SemSessao || (e && e.message === 'interrompido');
   async function bipes(api, ctx, id, tipo, sec) {
     const ler = async (ramo) => {
       const caminho = 'transportation/' + (ramo ? 'tmsBranchTrackingDetail' : 'trackingDeatil') + '/' + tipo + '/scan/page';
       const rota = ramo ? 'brancTaskTrackSearchView' : tipo === 'loading' ? 'monitoringSearchLoading' : 'monitoringSearchUnLoading';
-      let tam = 50000, d = null;
-      for (let k = 0; k < 3; k++) { d = await api.req(caminho, rota, { q: { current: 1, size: tam, shipmentNo: id, scanNetworkCode: ctx.base } }); if (!(Number(d.pages) > 1)) break; tam = Number(d.total) + 2000; }
-      const regs = d.records || [];
-      if (regs.length < (Number(d.total) || 0)) throw new Error('bipes lidos pela metade na viagem ' + id);
-      return regs;
+      const q = (current, size) => ({ current, size, shipmentNo: id, scanNetworkCode: ctx.base });
+      let primeiro = '';
+      try {
+        const d = await api.req(caminho, rota, { q: q(1, 50000), tentativas: 1, limiteMs: 45000 });
+        const regs = d.records || [];
+        if (!(Number(d.pages) > 1) && regs.length >= (Number(d.total) || 0)) return regs;
+        primeiro = 'página única incompleta';
+      } catch (e) { if (fatal(e)) throw e; primeiro = e.message; }
+      const uniao = new Map(); let total = 0, parada = 0, falhaParte = '';
+      for (const tam of TAMANHOS) {
+        const antes = uniao.size;
+        try {
+          const r = await api.paginas((pg) => api.req(caminho, rota, { q: q(pg, tam) }), 400);
+          total = Math.max(total, r.total);
+          for (const x of r.linhas) uniao.set(JSON.stringify(x), x);
+        } catch (e) { if (fatal(e)) throw e; falhaParte = e.message; }
+        if (total && uniao.size >= total) return Array.from(uniao.values());
+        if (!total && !falhaParte && !uniao.size) return [];
+        parada = uniao.size === antes ? parada + 1 : 0;
+        if (parada >= 4) break;
+      }
+      const erro = new Error(total ? `lista de bipes parou em ${uniao.size} de ${total} linhas` : 'lista de bipes não respondeu (' + (falhaParte || primeiro) + ')');
+      if (uniao.size) { erro.parcial = Array.from(uniao.values()); erro.total = total; }
+      throw erro;
     };
     const a = await ler(false);
     if (!sec) return a;
     return a.concat(await ler(true));   // secundária: um endpoint traz só parte; o 1º bipe de cada pacote já elimina a repetição
+  }
+  /** na ÚLTIMA rodada, se o JMS não fechar o total, usa o que veio e deixa o veículo marcado como parcial (nunca some) */
+  async function bipesDaViagem(api, ctx, v, tipo, sec, ultima) {
+    try { return await bipes(api, ctx, v.id, tipo, sec); }
+    catch (e) {
+      if (!ultima || !e.parcial) throw e;
+      v.parcial = { lidas: e.parcial.length, total: e.total };
+      return e.parcial;
+    }
+  }
+  /** relê os que falharam, UM por vez e com pausa maior, até 3 rodadas. Devolve só os que continuaram sem leitura */
+  async function relerFalhos(ctx, pendentes, tratar) {
+    for (let rodada = 1; rodada <= 3 && pendentes.length; rodada++) {
+      await dorme(ctx.semEspera ? 0 : [3000, 8000, 15000][rodada - 1]);
+      const sobra = [];
+      for (const p of pendentes) {
+        try { await tratar(p, rodada === 3); }
+        catch (e) { if (fatal(e)) throw e; p.erro = String((e && e.message) || e); sobra.push(p); }
+        if (ctx.progresso) ctx.progresso('releitura', rodada, 3);
+      }
+      pendentes = sobra;
+    }
+    return pendentes;
   }
 
   async function listarViagens(api, ctx, dia, avisos) {
@@ -299,28 +346,28 @@
     }
     let alvo = Array.from(cand.values());
     const passagem = alvo.filter((r) => r._passa).sort((a, b) => (String(b.shipmentName).toUpperCase().includes(sigla) ? 1 : 0) - (String(a.shipmentName).toUpperCase().includes(sigla) ? 1 : 0));
-    if (passagem.length > 900) { const fora = new Set(passagem.slice(900).map((r) => r.shipmentNo)); alvo = alvo.filter((r) => !fora.has(r.shipmentNo)); avisos.push(fora.size + ' rota(s) de passagem não conferidas (limite de 900).'); }
+    if (passagem.length > 3000) { const fora = new Set(passagem.slice(3000).map((r) => r.shipmentNo)); alvo = alvo.filter((r) => !fora.has(r.shipmentNo)); avisos.push(fora.size + ' rota(s) de passagem não conferidas (limite de 3.000).'); }
 
-    const receb = [], exped = [], doDia = new Map(); let feitas = 0, falhas = 0;
+    const receb = [], exped = [], doDia = new Map(); let feitas = 0;
     const total = () => alvo.length + secs.length;
 
-    async function tratarReceb(v, sec) {
+    async function tratarReceb(v, sec, ultima) {
       const temSinal = v.checkin || v.deslacre || v._saiu || dataDe(v.plano) <= dia;
       delete v._saiu;
       if (!temSinal) return;
-      const regs = await bipes(api, ctx, v.id, 'unloading', sec), d = W().resumirDescarga(v, regs), meus = W().bipesDoDia(regs, dia);
+      const regs = await bipesDaViagem(api, ctx, v, 'unloading', sec, ultima), d = W().resumirDescarga(v, regs), meus = W().bipesDoDia(regs, dia);
       v.d = d; v.tot = W().totalDaDescarga(regs, dia);
       if (!v.carga && d.n) v.carga = d.n;
       if (meus.size || Object.keys(d.horas).some((k) => k.slice(0, 10) === dia) || dataDe(v.checkin || v.deslacre) === dia) { receb.push(v); doDia.set(v, meus); }
     }
-    async function tratarExped(v, sec) {
-      const c = W().resumirCarga(await bipes(api, ctx, v.id, 'loading', sec));
+    async function tratarExped(v, sec, ultima) {
+      const c = W().resumirCarga(await bipesDaViagem(api, ctx, v, 'loading', sec, ultima));
       v.c = c;
       if (Object.keys(c.horas).some((k) => k.slice(0, 10) === dia) || dataDe(v.planoSaida) === dia || dataDe(v.saida) === dia) exped.push(v);
     }
 
-    await pool(alvo, 5, async (r) => {
-      try {
+    // cada lado (chegada e saída) é marcado quando termina: a releitura refaz só o que faltou, sem contar duas vezes
+    async function principal({ r, feito }, ultima) {
         const det = await api.req('transportation/tmsShipment/traceDetail', 'monitoringSearch', { q: { shipmentNo: r.shipmentNo } });
         const sh = det.shipmentDetail || {}, ps = paradasDe(sh);
         let i = ps.findIndex((s) => String(s.networkCode) === base);
@@ -329,7 +376,7 @@
         const s = i >= 0 ? ps[i] : {};
         const chega = fimAqui || (i > 0), sai = saiDaqui || (i >= 0 && i < ps.length - 1);
         const placa = sh.plateNumber || r.plateNumber || '';
-        if (chega) {
+        if (chega && !feito.rec) {
           const v = { id: r.shipmentNo, nome: r.shipmentName || '', origem: r.startName || '', placa, sec: false, rota: rotaDeParadas(ps), intermediaria: i >= 0 && i < ps.length - 1,
             plano: s.plannedArrivalTime || (fimAqui ? r.plannedArrivalTime : '') || '',
             checkin: s.actualArrivalTime || (fimAqui ? r.actualArrivalTime : '') || '',
@@ -338,10 +385,11 @@
           if (v.checkin || v.deslacre ? entre(v.checkin || v.deslacre, S(dia, -3), S(dia, 1)) : entre(v.plano, S(dia, -3), S(dia, 1))) {
             const linhas = await api.req('transportation/trackingDeatil/loading/scan/list', 'monitoringSearchView', { q: { shipmentNo: r.shipmentNo } });
             v.carga = cargaParaBase(linhas, ps, i, base) || (fimAqui ? Number(r.scanMainWaybillNum) || 0 : 0);
-            await tratarReceb(v, false);
+            await tratarReceb(v, false, ultima);
           }
+          feito.rec = true;
         }
-        if (sai) {
+        if (sai && !feito.exp) {
           const prox = i >= 0 ? ps[i + 1] || {} : {};
           const v = { id: r.shipmentNo, nome: r.shipmentName || '', destino: prox.networkName || r.endName || '', placa, sec: false, rota: rotaDeParadas(ps),
             planoSaida: s.plannedDepartureTime || (saiDaqui ? r.plannedDepartureTime : '') || '',
@@ -349,32 +397,45 @@
             lacre: s.lockTime || (saiDaqui ? r.actuallockTime : '') || '' };
           // sem horário de saída, mas com chegada OU deslacre numa parada seguinte = saiu (medido em 29/11: contava como "não saiu")
           v.saiuSemHora = !v.saida && ((i >= 0 && ps.slice(i + 1).some(chegouNa)) || (saiDaqui && (Number(r.shipmentState) === 3 || Number(r.shipmentState) === 4)));
-          if (entre(v.planoSaida, S(dia, -1), S(dia, 1)) || entre(v.saida, dia, S(dia, 1))) await tratarExped(v, false);
+          if (entre(v.planoSaida, S(dia, -1), S(dia, 1)) || entre(v.saida, dia, S(dia, 1))) await tratarExped(v, false, ultima);
+          feito.exp = true;
         }
-      } catch (e) { if (e instanceof SemSessao || e.message === 'interrompido') throw e; falhas++; }
-      finally { progresso('viagens', ++feitas, total()); }
-    });
+    }
 
-    await pool(secs, 4, async (r) => {
-      try {
-        if (String(r.endCode) === base) {
+    async function secundaria({ r, feito }, ultima) {
+        if (String(r.endCode) === base && !feito.rec) {
           const v = { id: r.shipmentNo, nome: r.shipmentName || r.lineName || '', origem: r.startName || '', placa: r.plateNumber || '', sec: true,
             plano: r.plannedArrivalTime || '', checkin: r.actualArrivalTime || r.appArrivalTime || '', deslacre: r.unlockTime || '', fimOp: r.optUnloadEndTime || '',
             carga: Number(r.scanMainWaybillNum) || 0, _saiu: !!(r.actualDepartureTime || r.appDepartureTime) };
-          if (v.checkin || v.deslacre ? entre(v.checkin || v.deslacre, S(dia, -3), S(dia, 1)) : entre(v.plano, S(dia, -3), S(dia, 1))) await tratarReceb(v, true);
+          if (v.checkin || v.deslacre ? entre(v.checkin || v.deslacre, S(dia, -3), S(dia, 1)) : entre(v.plano, S(dia, -3), S(dia, 1))) await tratarReceb(v, true, ultima);
+          feito.rec = true;
         }
-        if (String(r.startCode) === base) {
+        if (String(r.startCode) === base && !feito.exp) {
           const v = { id: r.shipmentNo, nome: r.shipmentName || r.lineName || '', destino: r.endName || '', placa: r.plateNumber || '', sec: true,
             planoSaida: r.plannedDepartureTime || '', saida: r.actualDepartureTime || r.appDepartureTime || '', lacre: r.lockTime || r.actuallockTime || '' };
           v.saiuSemHora = !v.saida && (Number(r.shipmentState) === 3 || Number(r.shipmentState) === 4 || chegouNa(r) || !!r.appArrivalTime);   // na secundária, chegada e deslacre são os do destino
-          if (entre(v.planoSaida, S(dia, -1), S(dia, 1)) || entre(v.saida, dia, S(dia, 1))) await tratarExped(v, true);
+          if (entre(v.planoSaida, S(dia, -1), S(dia, 1)) || entre(v.saida, dia, S(dia, 1))) await tratarExped(v, true, ultima);
+          feito.exp = true;
         }
-      } catch (e) { if (e instanceof SemSessao || e.message === 'interrompido') throw e; falhas++; }
+    }
+
+    const tratar = (p, ultima) => (p.sec ? secundaria : principal)(p, ultima);
+    const pendentes = [];
+    const primeira = async (r, sec) => {
+      const p = { r, sec, feito: {} };
+      try { await tratar(p, false); }
+      catch (e) { if (fatal(e)) throw e; p.erro = String((e && e.message) || e); pendentes.push(p); }
       finally { progresso('viagens', ++feitas, total()); }
-    });
+    };
+    await pool(alvo, 5, (r) => primeira(r, false));
+    await pool(secs, 4, (r) => primeira(r, true));
+    const relidas = pendentes.length;
+    const faltando = (await relerFalhos(ctx, pendentes, tratar)).map(({ r, sec, feito, erro }) => ({ id: r.shipmentNo, nome: r.shipmentName || r.lineName || '', placa: r.plateNumber || '', origem: r.startName || '', destino: r.endName || '', sec,
+      lado: feito.rec ? 'carga' : 'descarga', plano: r.plannedArrivalTime || r.plannedDepartureTime || '', chegada: r.actualArrivalTime || '', erro }));
+    const parciais = receb.concat(exped).filter((v) => v.parcial).map((v) => ({ id: v.id, nome: v.nome, lidas: v.parcial.lidas, total: v.parcial.total }));
     const contados = new Set();
     W().distribuirDia(receb.map((v) => [v, doDia.get(v)]), contados);   // cada pacote uma vez no dia, no veículo do 1º bipe
-    return { receb, exped, falhas, codigos: Array.from(contados).join(','), lidas: { principais: alvo.length, secundarias: secs.length } };
+    return { receb, exped, falhas: faltando.length, faltando, parciais, codigos: Array.from(contados).join(','), lidas: { principais: alvo.length, secundarias: secs.length, relidas } };
   }
 
   // ---------- bipagens da base: tela "Consulta das bipagens (tempo real)" ----------
@@ -388,7 +449,7 @@
   const TIPOS_BIP = { descarga: '卸车扫描', carga: '装车扫描' };
   /* REJEITO MANUAL: bipe de descarga das balanças 23, 24 e 25 (contas "BALANCA CGE NN"), as que processam à mão o que não
      passa pelo sorter (informado pela operação). Do nome da conta só sai o número da balança; nomes de pessoas não são guardados. */
-  const MANUAIS = [23, 24, 25], VERSAO_BIP = 3;
+  const MANUAIS = [23, 24, 25], VERSAO_BIP = 4;
   const balancaDe = (conta) => { const m = /BALAN[CÇ]A.*?(\d+)\s*$/i.exec(String(conta || '').trim()); return m && MANUAIS.includes(Number(m[1])) ? Number(m[1]) : 0; };
   async function faixaBip(api, ctx, tipo, de, ate) {
     const um = (p) => api.req('operatingplatform/scanRecordQuery/listPage', 'scanQueryConstantlyNew', { corpo: { current: p, size: 100, startDates: de, endDates: ate, scanSite: ctx.base, scanType: TIPOS_BIP[tipo], bilNos: [], sendSites: [], reachAddressList: [], querySub: '', countryId: '1' } });
@@ -413,7 +474,7 @@
   const novoTmpBip = (dia) => ({ dia, feitas: [], vistos: { descarga: [], carga: [] }, manual: [], manualH: [] });
 
   /** viagem que apareceu nas bipagens mas não estava na lista de viagens: busca a parada no CGE e os bipes dela */
-  async function viagemDaBipagem(api, ctx, id, tipo, dia) {
+  async function viagemDaBipagem(api, ctx, id, tipo, dia, ultima) {
     const base = String(ctx.base), desc = tipo === 'descarga';
     let sh = {}, ps = [];
     try { const det = await api.req('transportation/tmsShipment/traceDetail', 'monitoringSearch', { q: { shipmentNo: id } }); sh = det.shipmentDetail || {}; ps = paradasDe(sh); }
@@ -423,16 +484,16 @@
     if (desc) {
       const v = Object.assign(comum, { origem: ps[0] ? ps[0].networkName || '' : '', intermediaria: i >= 0 && i < ps.length - 1, plano: s.plannedArrivalTime || '', checkin: s.actualArrivalTime || '', deslacre: s.unlockTime || '', fimOp: s.optUnloadEndTime || '', carga: 0 });
       if (i > 0) v.carga = cargaParaBase(await api.req('transportation/trackingDeatil/loading/scan/list', 'monitoringSearchView', { q: { shipmentNo: id } }), ps, i, base);
-      let regs = await bipes(api, ctx, id, 'unloading', false);
-      if (!regs.length) regs = await bipes(api, ctx, id, 'unloading', true);
+      let regs = await bipesDaViagem(api, ctx, v, 'unloading', false, ultima);
+      if (!regs.length) regs = await bipesDaViagem(api, ctx, v, 'unloading', true, ultima);
       v.d = W().resumirDescarga(v, regs); if (!v.carga) v.carga = v.d.n;
       if (ctx.recContados) { v.tot = W().totalDaDescarga(regs, dia); W().distribuirDia([[v, W().bipesDoDia(regs, dia)]], ctx.recContados); }
       return v;
     }
     const v = Object.assign(comum, { destino: prox.networkName || '', planoSaida: s.plannedDepartureTime || '', saida: s.actualDepartureTime || '', lacre: s.lockTime || '' });
     v.saiuSemHora = !v.saida && i >= 0 && ps.slice(i + 1).some(chegouNa);
-    let regs = await bipes(api, ctx, id, 'loading', false);
-    if (!regs.length) regs = await bipes(api, ctx, id, 'loading', true);
+    let regs = await bipesDaViagem(api, ctx, v, 'loading', false, ultima);
+    if (!regs.length) regs = await bipesDaViagem(api, ctx, v, 'loading', true, ultima);
     v.c = W().resumirCarga(regs);
     return v;
   }
@@ -445,7 +506,7 @@
       const [tipo, hh] = prox.split(' '), r = await horaBip(api, ctx, tipo, bip.dia + ' ' + hh), alvo = bip[tipo], h = Number(hh);
       if (!r.exato) bip.divergencias.push(`${tipo} ${hh}h: lidas ${r.linhas.length} de ${r.total} bipagens`);
       const vistos = new Set(tmp.vistos[tipo]), naHora = new Set(), fontes = {};
-      let novos = 0, sacasNovas = 0, manual = 0;
+      let novos = 0, sacasNovas = 0, manual = 0; const daHora = [];
       const pesados = new Set(tmp.manual), horaDe = tmp.manualH || (tmp.manualH = []), balancas = {};
       for (const x of r.linhas.sort((a, b) => a.q.localeCompare(b.q))) {
         // manual: cada pacote conta uma vez no dia, na hora da 1ª pesagem nas balanças
@@ -453,21 +514,33 @@
         const f = x.f || 'sem informação'; fontes[f] = (fontes[f] || 0) + 1;
         const g = alvo.viagens[x.t] || (alvo.viagens[x.t] = {}), q = g[h] || (g[h] = [0, 0, 0]);   // [bipagens, pacotes novos, sacas novas]
         q[0]++; naHora.add(x.b);
-        if (!vistos.has(x.b)) { vistos.add(x.b); if (ehSaca(x.b)) { q[2]++; sacasNovas++; } else { q[1]++; novos++; } }
+        if (!vistos.has(x.b)) { vistos.add(x.b); if (ehSaca(x.b)) { q[2]++; sacasNovas++; } else { q[1]++; novos++; daHora.push(x.b); } }
       }
+      const lst = tmp.lst || (tmp.lst = { descarga: new Array(24).fill(''), carga: new Array(24).fill('') }); lst[tipo][h] = daHora.join(',');
       alvo.horas[h] = { bipes: r.linhas.length, jms: r.total, novos, sacas: sacasNovas, distintos: naHora.size, fontes };
       if (tipo === 'descarga') { Object.assign(alvo.horas[h], { manual, balancas, exato: r.exato }); tmp.manual = Array.from(pesados); }
       tmp.vistos[tipo] = Array.from(vistos);
       bip.feitas.push(prox); tmp.feitas = bip.feitas.slice();
     } else if (!bip.extras) {
       const faltam = (tipo, lista) => { const tem = new Set((lista || []).map((v) => v.id)); return Object.keys(bip[tipo].viagens).filter((id) => id && !tem.has(id)); };
-      const extras = { receb: [], exped: [], falhas: [] };
+      const extras = { receb: [], exped: [], falhas: [], faltando: [] };
       for (const [tipo, lista, saida] of [['descarga', reg && reg.receb, extras.receb], ['carga', reg && reg.exped, extras.exped]]) {
-        let n = 0; const ids = faltam(tipo, lista);
+        let n = 0; const ids = faltam(tipo, lista), pendentes = [];
+        const tratar = async (p, ultima) => { saida.push(await viagemDaBipagem(api, ctx, p.id, tipo, bip.dia, ultima)); };
         await pool(ids, 4, async (id) => {
-          try { saida.push(await viagemDaBipagem(api, ctx, id, tipo, bip.dia)); } catch (e) { if (e instanceof SemSessao || e.message === 'interrompido') throw e; extras.falhas.push(id); }
+          try { await tratar({ id }, false); } catch (e) { if (fatal(e)) throw e; pendentes.push({ id, erro: e.message }); }
           if (ctx.progresso) ctx.progresso('extras', ++n, ids.length);
         });
+        for (const p of await relerFalhos(ctx, pendentes, tratar)) { extras.falhas.push(p.id); extras.faltando.push({ id: p.id, lado: tipo, erro: p.erro }); }
+      }
+      // prova de cobertura: TODA viagem que tem bipe no dia precisa estar na lista de veículos lidos
+      bip.cobertura = {};
+      for (const [tipo, lista] of [['descarga', [].concat((reg && reg.receb) || [], extras.receb)], ['carga', [].concat((reg && reg.exped) || [], extras.exped)]]) {
+        const lidas = new Set(lista.map((v) => v.id)), comBipe = Object.keys(bip[tipo].viagens).filter(Boolean), fora = comBipe.filter((id) => !lidas.has(id));
+        const bipesDe = (id) => Object.values(bip[tipo].viagens[id] || {}).reduce((x, q) => x + q[0], 0);
+        bip.cobertura[tipo] = { viagensComBipe: comBipe.length, lidas: comBipe.length - fora.length, fora: fora.map((id) => ({ id, bipes: bipesDe(id) })), bipesSemViagem: bipesDe(''),
+          parciais: lista.filter((v) => v.parcial).map((v) => ({ id: v.id, lidas: v.parcial.lidas, total: v.parcial.total })) };
+        if (fora.length) bip.divergencias.push(`${tipo}: ${fora.length} viagem(ns) com bipe no dia sem os dados do veículo: ${fora.slice(0, 5).join(', ')}`);
       }
       bip.extras = extras;
       bip.extrasDe = reg ? reg.lidoEm : '';   // se as viagens do dia forem relidas, estas são recontadas contra a lista nova
@@ -484,6 +557,7 @@
       }
       bip.pesadosH = (tmp.manualH || []).slice();
       bip.pesados = tmp.manual.slice();   // remessas do rejeito manual: não podem contar de novo nos batidos
+      if (tmp.lst) bip.listas = tmp.lst;   // o motor guarda à parte (awLst:dia)
       bip.completa = true; bip.lidoEm = ctx.agora();
     }
     return bip.completa;
@@ -514,10 +588,9 @@
   async function coletarBatidos(dia, ctx, reg, bip) {
     const api = cliente(ctx), progresso = ctx.progresso || (() => {}), lista = viagensDeCarga(reg, bip);
     const pac = new Map(); let feitas = 0, falhas = 0;      // remessa → { q: 1º bipe de carga no dia, saca, destino }
-    await pool(lista, 4, async (v) => {
-      try {
-        let regs = await bipes(api, ctx, v.id, 'loading', v.sec);
-        if (!regs.length && !v.sec) regs = await bipes(api, ctx, v.id, 'loading', true);
+    const ler = async (v, ultima) => {
+        let regs = await bipesDaViagem(api, ctx, v, 'loading', v.sec, ultima);
+        if (!regs.length && !v.sec) regs = await bipesDaViagem(api, ctx, v, 'loading', true, ultima);
         for (const x of regs) {
           const q = String(x.scanTime || ''), b = String(x.billCode || '');
           if (dataDe(q) !== dia || !b || ehSaca(b)) continue;
@@ -525,9 +598,13 @@
           if (ehSaca(String(x.packageCode || ''))) p.saca = true;
           if (q < p.q) { p.q = q; p.destino = String(x.nextStation || ''); }
         }
-      } catch (e) { if (e instanceof SemSessao || e.message === 'interrompido') throw e; falhas++; }
+    };
+    const pendentes = [];
+    await pool(lista, 4, async (v) => {
+      try { await ler(v, false); } catch (e) { if (fatal(e)) throw e; pendentes.push({ v, erro: e.message }); }
       progresso('batidos', ++feitas, lista.length);
     });
+    falhas = (await relerFalhos(ctx, pendentes, (p, ultima) => ler(p.v, ultima))).length;
     const soltos = []; for (const [b, p] of pac) if (!p.saca) soltos.push(b);
     const noSorter = new Set(), lotes = []; for (let i = 0; i < soltos.length; i += LOTE_SORTER) lotes.push(soltos.slice(i, i + LOTE_SORTER));
     let n = 0;
@@ -558,7 +635,9 @@
       const v = await coletarViagens(api, ctx, dia, avisos, progresso);
       reg.receb = v.receb; reg.exped = v.exped; reg.falhas = v.falhas; reg.viagensLidas = v.lidas;
       reg._codigos = v.codigos;   // o motor guarda à parte (awRec:dia)
-      if (v.falhas) avisos.push(v.falhas + ' viagem(ns) não puderam ser lidas: recebimento e expedição podem estar abaixo do real.');
+      reg.faltando = v.faltando; reg.parciais = v.parciais;
+      if (v.faltando.length) avisos.push(v.faltando.length + ' viagem(ns) sem a lista de bipes após 4 tentativas: ' + v.faltando.slice(0, 5).map((x) => `${x.id}${x.nome ? ' (' + x.nome + ')' : ''}, ${x.lado}: ${x.erro}`).join('; ') + '. Elas são buscadas de novo nas bipagens do dia.');
+      if (v.parciais.length) avisos.push(v.parciais.length + ' viagem(ns) com a lista de bipes incompleta no JMS: ' + v.parciais.slice(0, 5).map((x) => `${x.id} (${x.lidas} de ${x.total} linhas)`).join('; ') + '.');
     });
     reg.lidoEm = ctx.agora();
     return reg;
@@ -568,12 +647,71 @@
   /* Um pacote passa por várias etapas (indução, balança, carregamento) e pode passar mais de uma vez em cada. No processado real
      ele conta uma só vez no dia. Tudo entra numa lista única de "já contados", nesta ordem: sorter, rejeito manual, batidos.
      Quem já está na lista não entra de novo, venha de onde vier. */
-  const VERSAO_UNI = 1, VERSAO_CONS = 1;
+  const VERSAO_UNI = 1, VERSAO_CONS = 2;
   const normalizar = (w) => String(w || '').trim().toUpperCase();
   /** o que a esteira deixa guardado: os pacotes diferentes do sorter, hora a hora, como texto (ocupa menos) */
   const unicosDe = (dia, tmp, agora) => ({ versao: VERSAO_UNI, dia, lidoEm: agora, passagens: tmp.passagensDia, semCodigo: tmp.semCodigo, falhas: tmp.inexatas,
     diferentes: tmp.uni.reduce((n, l) => n + l.length, 0), horas: tmp.uni.map((l) => l.join(',')) });
-  function consolidar(uni, bip, bat, agora) {
+  /* BACKLOG de turno para turno, pacote a pacote, na ordem do relógio.
+     ENTRA no 1º bipe de descarga do dia. SAI na hora em que foi processado (sorter, rejeito manual ou batido) ou, se não
+     passou por nenhum deles, na hora do 1º bipe de carregamento (saiu direto). O que não saiu é o backlog da virada.
+     Processado sem descarga bipada no dia é contado à parte (veio de antes ou não teve bipe de descarga). */
+  const BLOCOS = [{ id: 'MAD', nome: 'Madrugada · T3', janela: '00:00–06:00', de: 0, ate: 5 }, { id: 'T1', nome: 'T1', janela: '06:00–14:00', de: 6, ate: 13 },
+    { id: 'T2', nome: 'T2', janela: '14:00–22:00', de: 14, ate: 21 }, { id: 'NOI', nome: 'Noite · T3', janela: '22:00–24:00', de: 22, ate: 23 }];
+  const blocoDaHora = (h) => BLOCOS.findIndex((b) => h >= b.de && h <= b.ate);
+  function calcularBacklog(uni, bip, bat, lst, anterior) {
+    if (!lst || !lst.descarga || !lst.carga) return null;
+    const mapa = (horas) => { const m = new Map(); horas.forEach((txt, h) => { if (txt) for (const w of txt.split(',')) { const k = normalizar(w); if (k && !m.has(k)) m.set(k, h); } }); return m; };
+    const receb = mapa(lst.descarga), carga = mapa(lst.carga), proc = new Map(), parte = new Map();
+    const processou = (w, h, de) => { const k = normalizar(w); if (!k) return; if (!parte.has(k)) parte.set(k, de); if (!proc.has(k) || h < proc.get(k)) proc.set(k, h); };
+    uni.horas.forEach((txt, h) => { if (txt) for (const w of txt.split(',')) processou(w, h, 'sorter'); });
+    bip.pesados.forEach((w, i) => processou(w, bip.pesadosH[i], 'manual'));
+    for (const [w, h] of bat.lista) processou(w, h, 'batidos');
+    const novo = () => ({ entrada: 0, recebido: 0, procDoTurno: 0, procDoBacklog: 0, diretoDoTurno: 0, diretoDoBacklog: 0, saida: 0, semDescarga: 0, semDescargaDeOntem: 0, partes: { sorter: 0, manual: 0, batidos: 0 }, pendenteDoTurno: 0 });
+    const blocos = BLOCOS.map((b) => Object.assign({ id: b.id, nome: b.nome, janela: b.janela }, novo()));
+    const horas = Array.from({ length: 24 }, () => ({ recebido: 0, saiu: 0, saldo: 0 }));
+    const pendentes = [], antes = anterior ? new Set(String(anterior).split(',').filter(Boolean)) : null;
+    let antesDoBipe = 0, depoisDeSair = 0;
+    for (const [k, hr] of receb) {
+      const p = proc.get(k), c = carga.get(k);
+      let tipo = '', hs = 24;
+      if (p !== undefined && (c === undefined || p <= c)) { tipo = 'proc'; hs = p; } else if (c !== undefined) { tipo = 'direto'; hs = c; }
+      if (tipo && hs < hr) { antesDoBipe++; hs = hr; }          // bipe de descarga lançado depois: sai na própria hora da entrada
+      if (tipo === 'direto' && p !== undefined) depoisDeSair++;   // carregado antes de passar pelo processo
+      const br = blocoDaHora(hr), bs = tipo ? blocoDaHora(hs) : BLOCOS.length;
+      blocos[br].recebido++; horas[hr].recebido++;
+      for (let i = br + 1; i <= Math.min(bs, BLOCOS.length - 1); i++) blocos[i].entrada++;
+      if (!tipo) { blocos[br].pendenteDoTurno++; pendentes.push(k); continue; }
+      horas[hs].saiu++;
+      blocos[bs][tipo === 'proc' ? (bs === br ? 'procDoTurno' : 'procDoBacklog') : (bs === br ? 'diretoDoTurno' : 'diretoDoBacklog')]++;
+    }
+    for (const [k, h] of proc) {
+      const b = blocos[blocoDaHora(h)]; b.partes[parte.get(k)]++;
+      if (!receb.has(k)) { b.semDescarga++; if (antes && antes.has(k)) b.semDescargaDeOntem++; }
+    }
+    let saldo = 0; for (const h of horas) { saldo += h.recebido - h.saiu; h.saldo = saldo; }
+    const furos = [];
+    blocos.forEach((b, i) => {
+      b.saida = b.entrada + b.recebido - b.procDoTurno - b.procDoBacklog - b.diretoDoTurno - b.diretoDoBacklog;
+      if (i + 1 < blocos.length && b.saida !== blocos[i + 1].entrada) furos.push(`${b.nome}: sai ${b.saida} e o seguinte recebe ${blocos[i + 1].entrada}`);
+    });
+    const soma = (f) => blocos.reduce((n, b) => n + b[f], 0);
+    const total = { recebido: receb.size, procDoRecebido: soma('procDoTurno') + soma('procDoBacklog'), diretoDoRecebido: soma('diretoDoTurno') + soma('diretoDoBacklog'), pendente: pendentes.length, semDescarga: soma('semDescarga'), processado: proc.size, antesDoBipe, processadoDepoisDeSair: depoisDeSair };
+    if (total.recebido !== total.procDoRecebido + total.diretoDoRecebido + total.pendente) furos.push('recebido não fecha com processado + direto + pendente');
+    if (total.processado !== total.procDoRecebido + total.processadoDepoisDeSair + total.semDescarga) furos.push('processado não fecha com o do recebido + o sem descarga no dia');
+    if (blocos[blocos.length - 1].saida !== total.pendente) furos.push('o saldo do último turno não é o pendente do dia');
+    const lidos = Object.values(bip.descarga.horas || {}).reduce((n, x) => n + (x.novos || 0), 0);
+    if (lidos !== receb.size) furos.push(`a lista de recebidos tem ${receb.size} e as bipagens somam ${lidos}`);
+    let ontem = null;
+    if (antes) {
+      let processadoHoje = 0, direto = 0, rebipado = 0;
+      for (const k of antes) { if (receb.has(k)) rebipado++; else if (proc.has(k)) processadoHoje++; else if (carga.has(k)) direto++; }
+      ontem = { pendente: antes.size, processado: processadoHoje, direto, rebipado, aindaParado: antes.size - processadoHoje - direto - rebipado };
+    }
+    return { blocos, horas, total, ontem, furos, pendentes: pendentes.join(',') };
+  }
+
+  function consolidar(uni, bip, bat, agora, lst, anterior) {
     if (!uni || uni.versao !== VERSAO_UNI || uni.falhas) throw new Error('lista do sorter incompleta');
     if (!bip || !bip.completa || !bip.pesados || !bip.pesadosH || bip.pesadosH.length !== bip.pesados.length) throw new Error('rejeito manual sem a hora de cada pacote');
     if (!bat || bat.falhas || !bat.lista) throw new Error('batidos incompletos');
@@ -587,7 +725,9 @@
     if (total !== contado.size) throw new Error('a soma das partes não bate com os pacotes diferentes');
     // passagens do sorter que repetem um pacote já contado
     repetidos.sorter += uni.passagens - uni.semCodigo - uni.diferentes;
-    return { versao: VERSAO_CONS, dia: uni.dia, lidoEm: agora, de: { uni: uni.lidoEm, bip: bip.lidoEm, bat: bat.lidoEm }, total, partes, horas, repetidos, passagens: uni.passagens, semCodigo: uni.semCodigo };
+    const backlog = calcularBacklog(uni, bip, bat, lst, anterior);
+    if (backlog && backlog.total.processado !== total) backlog.furos.push(`o backlog conta ${backlog.total.processado} processados e a consolidação ${total}`);
+    return { versao: VERSAO_CONS, dia: uni.dia, lidoEm: agora, de: { uni: uni.lidoEm, bip: bip.lidoEm, bat: bat.lidoEm }, total, partes, horas, repetidos, passagens: uni.passagens, semCodigo: uni.semCodigo, backlog };
   }
 
   // ---------- etapa 2: esteira pacote a pacote ----------
@@ -668,6 +808,6 @@
     return est.completa;
   }
 
-  const API = { VERSAO, SemSessao, coletarDia, passoEsteira, novaEsteira, novoTmp, horasEsteira, cliente, coletarSorter, coletarSacas, coletarCausas, coletarServidor, SORTER_BASE, MOTIVOS, passoBipagem, novaBip, novoTmpBip, passosBip, cargaParaBase, VERSAO_BIP, balancaDe, coletarBatidos, VERSAO_BAT, consolidar, unicosDe, VERSAO_UNI, VERSAO_CONS };
+  const API = { VERSAO, bipes, SemSessao, coletarDia, passoEsteira, novaEsteira, novoTmp, horasEsteira, cliente, coletarSorter, coletarSacas, coletarCausas, coletarServidor, SORTER_BASE, MOTIVOS, passoBipagem, novaBip, novoTmpBip, passosBip, cargaParaBase, VERSAO_BIP, balancaDe, coletarBatidos, VERSAO_BAT, consolidar, calcularBacklog, unicosDe, VERSAO_UNI, VERSAO_CONS };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.WESLEYCOLETA = API;
 })(typeof self !== 'undefined' ? self : this);

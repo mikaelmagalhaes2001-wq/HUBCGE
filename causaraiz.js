@@ -122,6 +122,16 @@
     const ok = todas.filter(x => x.st === 'ok'), atras = todas.filter(x => x.st !== 'ok');
     const temOk = ok.length > 0;
 
+    // 0) "a chegada planejada já era depois do corte" só vale quando o plano é de fato depois do corte; os relatórios também
+    // caem nessa regra quando o plano era antes do corte (veículo dentro da tolerância, ou bipe do sistema depois do corte)
+    atras.forEach(x => {
+      if (x.cod !== 'CHEG_APOS_CORTE' || x.corte == null || (x.plan != null && x.plan > x.corte)) return;
+      x.codOriginal = x.cod;
+      if (x.cheg != null && x.cheg <= x.corte) x.cod = x.deslacre != null && x.deslacre > x.corte ? 'DESLACRE_TARDE' : (x.pronto != null && x.pronto <= x.corte ? 'RETIDO' : 'DESCARGA_TARDE');
+      else if (x.plan != null && x.cheg != null) x.cod = dif(x.cheg, x.plan) > tol ? 'VEIC_ATRASADO' : 'JANELA_CURTA';
+      else x.cod = 'SEM_HORARIO';
+    });
+
     // 1) janela curta: menor tempo chegada→expedição que o SC já demonstrou (10% mais rápidos do que saiu no prazo)
     const tempos = ok.map(x => dif(x.saida, x.cheg)).filter(v => v != null && v > 0);
     const minimo = tempos.length >= 30 ? quantil(tempos, 0.1) : null;
@@ -283,7 +293,7 @@
     acoes.sort((a, b) => b.n - a.n);
 
     return { unidade: un, total: tot, noPrazo: ok.length, atrasados: nA, semRota: atras.filter(x => x.st === 'sr').length, temOk, minimo, volumeTipico: tipico,
-      raiz, familias, perguntas, diags, celulas, janelas, etapas, horas, turnos, ofensores, acoes, linhas: atras };
+      raiz, familias, perguntas, diags, celulas, janelas, etapas, horas, turnos, ofensores, acoes, linhas: atras, todas };
   }
 
   // ------------------------------------------------------------------ abas da planilha (formato {name,title,head,rows,widths,pct})

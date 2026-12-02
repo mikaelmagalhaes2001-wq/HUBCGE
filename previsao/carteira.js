@@ -1,8 +1,10 @@
 // CARTEIRA DO DIA (pedido do usuário, 29/11/2026): tudo que é recebimento do dia, numa conta só que FECHA:
 //     VOLUME PREVISTO = DESCARREGADO (bipe a bipe) + PENDENTE
-// Entra: o que já foi bipado hoje (qualquer veículo), o que está na base sem terminar, as viagens planejadas para o dia,
-// as atrasadas e as adiantadas que o Techis / JMS / rota dizem que chegam no dia (quem decide isso é previsao/dash-data.js).
-// Não entra: viagem cuja previsão real caiu em outro dia, nem o que falta de veículo antigo que já parou de descarregar.
+// Entra: o que já foi bipado hoje (qualquer veículo, inclusive o que chegou antes ou sem chegada registrada no JMS),
+// o que está na base sem terminar, as viagens planejadas para o dia, as atrasadas e as adiantadas que o Techis / JMS / rota
+// dizem que chegam no dia (quem decide isso é previsao/dash-data.js).
+// Não entra: viagem cuja previsão real caiu em outro dia (futuro), nem o que falta de veículo que já parou de descarregar
+// ou que ainda não chegou (chegada prevista no futuro).
 // Contas puras: sem rede, sem tela.
 (function (root) {
   const PARADA_S = 3600;        // regra do usuário: 1 hora sem bipar = descarga concluída
@@ -39,20 +41,28 @@
       let onde;
       if (t.chegou) onde = t.status === 'DESCARREGADO' ? 'diferenca' : t.status === 'NO PATIO' ? 'patio' : 'descarregando';
       else onde = t.status === 'EM TRANSITO' ? 'transito' : 'origem';
+      // regra do usuário (02/12/2026): veículo que chegou, já bipou e está há 1 hora ou mais sem bipar sai de "descarregando" e do pendente
+      // (concluído com diferença); se voltar a bipar, volta a ser considerado recebendo no ciclo seguinte
+      const parada = !!(t.chegou && x && x.ultimo != null && agora - x.ultimo >= PARADA_S && x.bip >= carga * SOLTO && (onde === 'descarregando' || onde === 'patio'));
+      if (parada) onde = 'diferenca';
+      const faltaFinal = parada ? 0 : falta;
       const eta = t.x && t.x.eta;
-      linhas.push({ id: t.id, nome: t.name, origem: t.origin, grupo, onde, turno: t.turno, carga, recebido: doTurno(x), recebidoDia: x ? x.n : 0, falta, chegou: !!t.chegou,
+      linhas.push({ id: t.id, nome: t.name, origem: t.origin, grupo, onde, parada, turno: t.turno, carga, recebido: doTurno(x), recebidoDia: x ? x.n : 0, falta: faltaFinal, chegou: !!t.chegou,
         previsao: !t.chegou && eta ? eta.when : null, fonte: !t.chegou && eta ? eta.src : '', semPrevisao: !t.chegou && !previsaoReal(eta), plano: t.arrival, noPainel: true });
     }
 
-    // veículos fora da lista do dia: entram pelo que biparam hoje e pelo que ainda têm a descarregar
+    // veículos fora da lista do dia: entram pelo que biparam hoje e pelo que ainda têm a descarregar — chegado hoje, antes
+    // (atraso de descarga) ou sem chegada registrada no JMS; só NÃO entra quem tem chegada no futuro (ainda não é carga do dia)
     for (const v of o.veiculos || []) {
       if (noPainel.has(v.id)) continue;
       const x = r.porId[v.id]; if (!x) continue;
+      const chegadaDia = String(v.chegada || '').slice(0, 10);
       const carga = Number(v.carga) || 0, parado = x.ultimo == null ? null : agora - x.ultimo;
       const avulsos = carga > 0 && x.bip < carga * SOLTO;
       let onde = '', falta = 0;
-      if (carga > 0 && !v.saiu) {
-        if (avulsos && v.chegada && String(v.chegada).slice(0, 10) <= dia) { onde = 'patio'; falta = carga - x.bip; }
+      // a carga que falta (pendente) só soma de veículo que já devia estar aqui: chegada até o dia alvo, ou sem chegada registrada
+      if (carga > 0 && !v.saiu && chegadaDia <= dia) {
+        if (avulsos && v.chegada) { onde = 'patio'; falta = carga - x.bip; }
         else if (!avulsos && x.n > 0 && parado !== null && parado < PARADA_S) { onde = 'descarregando'; falta = Math.max(0, carga - x.bip); }
       }
       if (!x.n && !falta) continue;

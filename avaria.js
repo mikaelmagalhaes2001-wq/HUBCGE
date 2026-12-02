@@ -11,6 +11,7 @@ const PATH_SUM = '/servicequality/breakage/rate/getBreakageRateData';
 const URL_AV = 'https://jmsbr.jtjms-br.com/app/serviceQualityIndex/damageRate?title=Relat%C3%B3rio%20de%20Taxa%20de%20Avaria&moduleCode=&fineUrl=';
 const COLS = [['workOrderNum', 'Ticket'], ['waybillNo', 'Remessa'], ['closingTime', 'Fechamento'], ['declareTime', 'Declaração'], ['_tipo', 'Tipo'],
   ['adjudicationAmount', 'Valor (R$)'], ['declareAgentAreaName', 'Regional decl.'], ['declareNetworkName', 'Origem da solicitação'], ['senderCompany', 'Empresa remetente'],
+  ['_viagemCheg', 'Viagem em que chegou ao CGE'], ['_dlcCheg', 'Deslacre no CGE'], ['_iniDesc', 'Início da descarga'], ['_durDesl', 'Deslacre → início'], ['_causa', 'Causa principal'],
   ['customerName', 'Cliente'], ['damageLocationFirstName', 'Local'], ['damageLocationSecondName', 'Local (detalhe)'], ['productSpecificationName', 'Especificação'], ['orderTypeStr', 'Fonte']];
 
 const log = m => { const p = $('log'); p.textContent += `[${new Date().toLocaleTimeString('pt-BR')}] ${m}\n`; p.scrollTop = p.scrollHeight; };
@@ -115,6 +116,15 @@ async function buscarDeslacre(tickets, op, base, ini) {
     progresso(0.95, 'Montando o rastreio de cada produto (viagens e deslacres)...');
     const rast = await AvRastreio.coletar(C, token, op2, tickets, scan.regs, base, (q, a, b) => status(`Rastreio: ${q}${b ? ` ${a} de ${b}` : ''}…`));
     tickets.forEach(r => { if (scan.falhas.has(String(r.waybillNo || '').trim()) && r._rast) r._rast.alertas = ['Erro ao consultar os bipes desta remessa', r._rast.alertas].filter(Boolean).join(' · '); });
+    // por pacote, pelo ID do veículo em que chegou ao CGE: deslacre, início da descarga e a duração entre os dois
+    tickets.forEach(r => {
+      const x = r._rast; if (!x) return;
+      r._viagemCheg = x.viagemRecebCGE; r._dlcCheg = brDT(x.deslacreCGE); r._iniDesc = brDT(x.inicioDescCGE);
+      r._durDesl = x.durDeslIniCGE === null ? '' : AvCausas.dur(x.durDeslIniCGE); r._causa = x.causas.resumo;
+    });
+    if (rast.descargas.falhas) log(`Aviso: não consegui ler os bipes de descarga de ${rast.descargas.falhas} de ${rast.descargas.pedidas} viagens; nesses pacotes o início da descarga fica em branco.`);
+    const rc = AvCausas.resumir(rast.linhas);
+    log(`Deslacre → início da descarga no CGE: ${rc.deslIni.n} de ${rc.n} pacotes medidos (mediana ${AvCausas.dur(rc.deslIni.mediana)}). Registros atrasados: ${rc.atrasados}${rc.principais.length ? ' · principal causa: ' + rc.principais[0].nome + ' (' + rc.principais[0].n + ')' : ''}.`);
     const rr = AvRastreio.resumir(rast.linhas);
     log(`Rastreio de ${rr.n} produtos · turno responsável: ${rr.turnos.map(t => t.turno + ' ' + t.n).join(' · ')} · avaria bipada no CGE em ${rr.comRegCGE} e no destino em ${rr.comRegDestino} · viagens: ${rast.viagens.principais} principais e ${rast.viagens.secundariasAchadas}/${rast.viagens.secundarias} secundárias.`);
     if (rast.viagens.erroSecundarias) log('Aviso: não consegui ler as viagens secundárias (' + rast.viagens.erroSecundarias + ').');
@@ -134,10 +144,11 @@ $('avGerar').onclick = async () => {
   const ini = $('avIni').value, fim = $('avFim').value;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ini) || !/^\d{4}-\d{2}-\d{2}$/.test(fim)) return alert('Informe as datas do período.');
   if (ini > fim) return alert('A data inicial é maior que a final.');
-  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {}; } catch (_) {}
+  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {};; if (cfg.base && /[\/:@]|\d+\.\d+\.\d+/.test(cfg.base)) delete cfg.base; /* o sorter guarda o endereço dele na mesma chave 'cfg' */ } catch (_) {}
   try { await chrome.runtime.sendMessage({ tipo: 'regras' }); } catch (_) {}
   ctrl = new AbortController(); $('avGerar').disabled = true; $('avCancelar').disabled = false; $('avExportar').disabled = true; $('log').textContent = '';
   progresso(0.02, 'Iniciando...');
+  log('Filtro do JMS "Pedidos principais/filhos": Pedido principal.');
   try {
     await garantirCabecalhos();
     const ap = await aprendidos();
@@ -167,7 +178,7 @@ $('avGerar').onclick = async () => {
 $('avCancelar').onclick = () => { if (ctrl) { ctrl.abort(); status('Cancelando...'); } };
 
 // ---------- tabela ----------
-$('filtro').addEventListener('input', () => { desenhar(); if (aba === 'rastreio') pintarRastreio(); });
+$('filtro').addEventListener('input', () => { desenhar(); if (aba === 'causas') pintarCausas(); });
 function desenhar() {
   const T = $('tabela'), th = T.tHead, tb = T.tBodies[0]; th.innerHTML = ''; tb.innerHTML = '';
   if (!dados) { $('kpis').innerHTML = ''; pintarDash(); return; }
@@ -177,6 +188,7 @@ function desenhar() {
   $('kpis').innerHTML = [['Tickets de avaria', l.length], ['Valor da arbitragem (R$)', fmtBR(st.valor)], ['Valor médio (R$)', fmtBR(st.medio)]].map(kp).join('') + Metas.cartao('avaria', q ? tk / q * 1e6 : null, 'Avaria (por milhão · D-1)', 'A', 2);
   pintarDash();
   if (aba === 'rastreio') pintarRastreio();
+  if (aba === 'causas') pintarCausas();
   let rows = l;
   const f = $('filtro').value.trim().toLowerCase();
   if (f) rows = rows.filter(r => COLS.some(([c]) => String(r[c] ?? '').toLowerCase().includes(f)));
@@ -189,14 +201,14 @@ function desenhar() {
   rows.slice(0, LIM).forEach(r => { const x = document.createElement('tr'); COLS.forEach(([c]) => { const d = document.createElement('td'); d.textContent = r[c] ?? ''; if (c === '_prazo') d.className = r[c] === 'Dentro das 6h' ? 'p6ok' : r[c] === 'Fora das 6h' ? 'p6no' : r[c] ? 'p6na' : ''; x.appendChild(d); }); frag.appendChild(x); });
   tb.appendChild(frag);
   $('rodape').textContent = `${rows.length} linhas` + (rows.length > LIM ? ` (mostrando ${LIM}; a exportação leva todas)` : '') +
-    ` · fechamento de ${X.toBR(dados.ini)}${dados.fim !== dados.ini ? ' a ' + X.toBR(dados.fim) : ''}`;
+    ` · fechamento de ${X.toBR(dados.ini)}${dados.fim !== dados.ini ? ' a ' + X.toBR(dados.fim) : ''} · pedido principal`;
 }
 
 // ---------- dashboard / abas ----------
 function pintarDash() {
   const el = $('avDash');
   if (!dados) { el.innerHTML = $('avNos').innerHTML = '<div class="dvvazio">Nenhum resultado ainda.<br>Escolha o período e use <b>Gerar avarias</b>.</div>'; return; }
-  const periodo = `fechamento de ${X.toBR(dados.ini)}${dados.fim !== dados.ini ? ' a ' + X.toBR(dados.fim) : ''}`;
+  const periodo = `fechamento de ${X.toBR(dados.ini)}${dados.fim !== dados.ini ? ' a ' + X.toBR(dados.fim) : ''} · pedido principal`;
   const linhas = dados.tickets.map(r => r._rast).filter(Boolean);
   el.innerHTML = AvRastDash.contra(linhas, { periodo });
   $('avNos').innerHTML = AvRastDash.nos(linhas, { periodo });
@@ -206,7 +218,14 @@ function pintarRastreio() {
   const linhas = dados ? dados.tickets.map(r => r._rast).filter(Boolean) : [];
   el.innerHTML = linhas.length ? AvRastDash.produtos(linhas, $('filtro').value) : '<div class="dvvazio">Nenhum rastreio ainda.<br>Escolha o período e use <b>Gerar avarias</b>.</div>';
 }
+function pintarCausas() {
+  const linhas = dados ? dados.tickets.map(r => r._rast).filter(Boolean) : [];
+  const periodo = dados ? `fechamento de ${X.toBR(dados.ini)}${dados.fim !== dados.ini ? ' a ' + X.toBR(dados.fim) : ''} · pedido principal` : '';
+  $('avCau').innerHTML = linhas.length ? AvRastDash.causas(linhas, { periodo }, $('filtro').value) : '<div class="dvvazio">Nenhum resultado ainda.<br>Escolha o período e use <b>Gerar avarias</b>.</div>';
+}
 function mostrarAba() {
+  $('avTabCau').classList.toggle('on', aba === 'causas'); $('avCau').hidden = aba !== 'causas';
+  if (aba === 'causas') pintarCausas();
   $('avTabDash').classList.toggle('on', aba === 'dash'); $('avTabNos').classList.toggle('on', aba === 'nos'); $('avNos').hidden = aba !== 'nos'; $('avTabRast').classList.toggle('on', aba === 'rastreio'); $('avTabTab').classList.toggle('on', aba === 'tabela');
   $('avDash').hidden = aba !== 'dash'; $('avRast').hidden = aba !== 'rastreio'; document.querySelector('.tbl').hidden = aba !== 'tabela'; $('filtro').hidden = aba === 'dash' || aba === 'nos'; $('rodape').hidden = aba !== 'tabela';
   if (aba === 'rastreio') pintarRastreio();
@@ -214,6 +233,7 @@ function mostrarAba() {
 $('avTabDash').onclick = () => { aba = 'dash'; mostrarAba(); };
 $('avTabNos').onclick = () => { aba = 'nos'; mostrarAba(); };
 $('avTabRast').onclick = () => { aba = 'rastreio'; mostrarAba(); };
+$('avTabCau').onclick = () => { aba = 'causas'; mostrarAba(); };
 $('avTabTab').onclick = () => { aba = 'tabela'; mostrarAba(); };
 $('avDash').addEventListener('click', e => { const b = e.target.closest && e.target.closest('button[data-modo]'); if (b) { modoTurno = b.dataset.modo; pintarDash(); } });
 

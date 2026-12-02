@@ -131,7 +131,7 @@
     rs.getColumn(1).width = 44; rs.getColumn(2).width = 10; rs.getColumn(3).width = 10; rs.getColumn(4).width = 13; rs.getColumn(5).width = 10; rs.getColumn(6).width = 3;
     for (var c = 7; c <= 18; c++) rs.getColumn(c).width = 10;
     var t1 = rs.getCell('A1'); t1.value = 'Extravios · análise detalhada'; t1.font = { bold: true, size: 16, color: { argb: INK } };
-    rs.getCell('A2').value = 'Período (data de fechamento): ' + (opts.startISO ? X.toBR(opts.startISO) : '') + (opts.endISO && opts.endISO !== opts.startISO ? ' a ' + X.toBR(opts.endISO) : '') +
+    rs.getCell('A2').value = 'Somente pedido principal  ·  Período (data de fechamento): ' + (opts.startISO ? X.toBR(opts.startISO) : '') + (opts.endISO && opts.endISO !== opts.startISO ? ' a ' + X.toBR(opts.endISO) : '') +
       (opts.baseNome ? '   ·   ' + opts.baseNome : '') + '   ·   gerado em ' + (opts.generatedAtText || '');
     rs.getCell('A2').font = { color: { argb: 'FF5F6E7C' }, size: 10 };
     function kpi(row, label, value, fmt) {
@@ -290,7 +290,7 @@
 
       for (var q0 = 1; q0 <= 11; q0++) ds.getCell(1, q0).fill = fl(RED);
       ds.mergeCells('B2:J2'); put('B2', 'EXTRAVIOS · RECEBIMENTO CGE', { size: 20, bold: true, h: 'left' });
-      ds.mergeCells('B3:J3'); put('B3', 'Período (fechamento): ' + (opts.startISO ? X.toBR(opts.startISO) : '') + (opts.endISO && opts.endISO !== opts.startISO ? ' a ' + X.toBR(opts.endISO) : '') + (opts.baseNome ? '  ·  ' + opts.baseNome : '') + '  ·  gerado em ' + (opts.generatedAtText || ''), { size: 10, color: MUTED, h: 'left' });
+      ds.mergeCells('B3:J3'); put('B3', 'Somente pedido principal  ·  Período (fechamento): ' + (opts.startISO ? X.toBR(opts.startISO) : '') + (opts.endISO && opts.endISO !== opts.startISO ? ' a ' + X.toBR(opts.endISO) : '') + (opts.baseNome ? '  ·  ' + opts.baseNome : '') + '  ·  gerado em ' + (opts.generatedAtText || ''), { size: 10, color: MUTED, h: 'left' });
       ds.getRow(1).height = 6; ds.getRow(2).height = 36; ds.getRow(3).height = 16; ds.getRow(4).height = 8;
 
       // cartões

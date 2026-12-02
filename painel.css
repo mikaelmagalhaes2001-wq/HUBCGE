@@ -319,3 +319,41 @@ td.p6na{background:#fef3c7;color:#92400e;font-weight:600}
 .main>header.top.modtitulo p{display:block;flex:1;max-width:none;margin:0;min-width:0;font-size:12px;color:#B6C6D9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* os botões da coluna de opções quebram de linha em vez de criar rolagem para o lado */
 .params .actions{flex-wrap:wrap}.params{overflow-x:hidden}
+/* Avarias · causas do atraso e CGE x outras bases */
+.ccomp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.ccomp .lado{background:#fff;border:1px solid var(--rule);border-top:4px solid var(--ink);border-radius:var(--r2);padding:12px 16px}
+.ccomp .lado.nos{border-top-color:var(--bad)}
+.ccomp small{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--ink-3)}
+.ccomp b{display:block;font-size:40px;line-height:1.1;font-variant-numeric:tabular-nums}
+.ccomp em{font-style:normal;font-size:12px;color:var(--ink-3)}
+.cconc{margin:0 0 12px;padding:12px 18px 12px 34px;background:#fff;border:1px solid var(--rule);border-left:5px solid var(--bad);border-radius:var(--r2);font-size:13.5px;line-height:1.55}
+.cconc li{margin:3px 0}
+.cnota{font-size:11.5px;line-height:1.55;margin:0 0 12px}
+.ccomparar .dvt td small,.cmx td small{font-weight:400;color:var(--ink-3)}
+.cmx{table-layout:fixed;min-width:700px}
+.cmx th:nth-child(1){width:15%}.cmx th:nth-child(2){width:19%}.cmx th:nth-child(3){width:20%}.cmx th:nth-child(4){width:18%}.cmx th:nth-child(5){width:28%}.dvt.cmx th{white-space:normal}.dvt.cmx .cvl{gap:4px;font-size:11.5px}
+.dvt.cmx td{white-space:normal;vertical-align:top;padding:9px 8px;overflow-wrap:anywhere}
+.cmx td>small{display:block;margin-top:2px}
+.crem{font-size:13px}
+.cvid{font-weight:700;margin-bottom:2px}
+.cvl{display:flex;justify-content:space-between;gap:8px;font-size:12px}.cvl span{color:var(--ink-3)}
+.cvl.dest{margin-top:4px;padding-top:4px;border-top:1px solid var(--rule);align-items:baseline;flex-wrap:wrap}
+.cdur{font-size:15px}
+.cet{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px;row-gap:1px;align-items:end;font-size:11.5px;margin:0 0 5px}
+.cet span{line-height:1.2}.cet span small{display:block;font-size:9.5px}
+.cet div{grid-column:1/-1;grid-row:2;background:#e8ecf0;border-radius:3px;height:6px;overflow:hidden}.cet i{display:block;height:100%;background:#51708f}
+.cet.fora i{background:#aab6c3}.cet.princ i{background:var(--bad)}.cet.princ span,.cet.princ b{color:var(--bad);font-weight:700}
+.cet b{grid-column:2;grid-row:1;font-size:11.5px;white-space:nowrap;text-align:right}
+.cpri{margin:6px 0 0;font-weight:600;font-size:12px;line-height:1.4}
+.cfat{margin:0;padding:0;list-style:none;font-size:12px;line-height:1.4}.cfat li{margin:0 0 4px}
+.cfat i,.cgr{display:inline-block;font-style:normal;font-size:9.5px;font-weight:700;border-radius:3px;padding:0 5px;margin-right:3px;color:#fff;background:#51708f;white-space:nowrap}
+.cfat .g0 i,.cgr.g0{background:#1d4ed8}.cfat .g1 i,.cgr.g1{background:#b45309}.cfat .g2 i,.cgr.g2{background:#c8102e}.cfat .g3 i,.cgr.g3{background:#6d28d9}.cfat .g4 i,.cgr.g4{background:#6b7280}
+.ccaixa{display:grid;grid-template-columns:1fr 1.2fr 1.8fr;gap:12px;background:#fff;border:1px solid var(--rule);border-radius:var(--r);padding:10px 12px;margin:8px 0}
+.ccaixa>div{background:none;padding:0;min-width:0}.ccaixa>div>small{display:block;font-size:10.5px;color:var(--ink-3);font-weight:700;margin-bottom:5px}
+@media (max-width:900px){.ccomp,.ccaixa{grid-template-columns:1fr}}
+.ccomparar .dvt th,.ccomparar .dvt td{white-space:normal;padding-left:6px;padding-right:6px}.ccomparar .dvt td b,.ccomparar .dvt td small{white-space:nowrap}.ccomparar .dvt .lb{min-width:120px}
+.dvbx .dvt .r i.cgr{margin-right:4px}
+.chl{margin:6px 0 2px;font-size:12px;font-weight:700;color:var(--ink-2)}
+.choras{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;height:96px}
+.choras>div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0}
+.choras b{font-size:11px;line-height:1.2}.choras i{display:block;width:100%;max-height:62px;flex:0 1 auto;background:var(--c);border-radius:2px 2px 0 0}.choras span{font-size:10px;color:var(--ink-3);border-top:1px solid var(--rule);width:100%;text-align:center}

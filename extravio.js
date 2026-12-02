@@ -140,10 +140,11 @@ $('exGerar').onclick = async () => {
   const ini = $('exIni').value, fim = $('exFim').value;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ini) || !/^\d{4}-\d{2}-\d{2}$/.test(fim)) return alert('Informe as datas do período.');
   if (ini > fim) return alert('A data inicial é maior que a final.');
-  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {}; } catch (_) {}
+  let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {};; if (cfg.base && /[\/:@]|\d+\.\d+\.\d+/.test(cfg.base)) delete cfg.base; /* o sorter guarda o endereço dele na mesma chave 'cfg' */ } catch (_) {}
   try { await chrome.runtime.sendMessage({ tipo: 'regras' }); } catch (_) {}
   ctrl = new AbortController(); $('exGerar').disabled = true; $('exCancelar').disabled = false; $('exExportar').disabled = true; $('log').textContent = '';
   progresso(0.02, 'Iniciando...');
+  log('Filtro do JMS "Pedidos principais/filhos": Pedido principal.');
   try {
     await garantirCabecalhos();
     const ap = await aprendidos();
@@ -195,7 +196,7 @@ function desenhar() {
   rows.slice(0, LIM).forEach(r => { const x = document.createElement('tr'); COLS.forEach(([c]) => { const d = document.createElement('td'); d.textContent = r[c] ?? ''; x.appendChild(d); }); frag.appendChild(x); });
   tb.appendChild(frag);
   $('rodape').textContent = `${rows.length} linhas` + (rows.length > LIM ? ` (mostrando ${LIM}; a exportação leva todas)` : '') +
-    ` · fechamento de ${X.toBR(dados.ini)}${dados.fim !== dados.ini ? ' a ' + X.toBR(dados.fim) : ''}`;
+    ` · fechamento de ${X.toBR(dados.ini)}${dados.fim !== dados.ini ? ' a ' + X.toBR(dados.fim) : ''} · pedido principal`;
 }
 
 // ---------- exportação ----------

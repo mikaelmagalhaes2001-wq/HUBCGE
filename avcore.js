@@ -53,6 +53,14 @@
     ['Turno (registro)', null, 12, 'f'], ['Turno (dashboard)', null, 14, 'f']
   ];
   var NOVAS = 6; // quantas colunas do fim são acréscimos
+  // com rastreio: veículo em que o pacote chegou ao CGE e quanto levou do deslacre ao início da descarga
+  var VEICULO = [
+    ['ID do veículo em que chegou ao CGE', function (r) { return T(r._rast && r._rast.viagemRecebCGE); }, 19, 't'],
+    ['Deslacre no CGE', function (r) { return r._rast ? X.parseTime(r._rast.deslacreCGE) : null; }, 19, 'd'],
+    ['Início da descarga no CGE', function (r) { return r._rast ? X.parseTime(r._rast.inicioDescCGE) : null; }, 19, 'd'],
+    ['Duração deslacre → início da descarga', function (r) { var m = r._rast ? r._rast.durDeslIniCGE : null; return m === null || m === undefined ? null : m / 1440; }, 18, 'h'],
+    ['Causa principal do atraso', function (r) { return T(r._rast && r._rast.causas && r._rast.causas.resumo); }, 52, 't']
+  ];
   var IX = {}; COLS.forEach(function (c, i) { IX[c[0]] = LET(i); });
   var L = { dlc: IX['Deslacre da viagem'], hor: IX['Horas deslacre → registro'], p6: IX['Registro em até 6h'], treg: IX['Turno (registro)'], tdash: IX['Turno (dashboard)'], rem: IX['Número da Remessa'], val: IX['Valor da arbitragem'], dec: IX['Data de declaração'], fec: IX['Data de fechamento'], turno: IX['Turno2'], dia: IX['Data de fechamento (dia)'], dias: IX['Dias até fechar'] };
 
@@ -118,7 +126,7 @@
     put('I2', 'TURNO POR', { size: 9, bold: true, color: MUTED, h: 'right' });
     var sel = put(SEL, c.rast ? 'Responsável' : 'Registro', { size: 12, bold: true, color: 'FF222222', fill: YEL });
     sel.dataValidation = { type: 'list', allowBlank: false, formulae: [c.rast ? '"Responsável,Registro,Fechamento"' : '"Registro,Fechamento"'], showErrorMessage: true, errorTitle: 'Turno por', error: 'Escolha na lista.' };
-    ds.mergeCells('B3:J3'); put('B3', 'Período (fechamento): ' + (c.opts.startISO ? X.toBR(c.opts.startISO) : '') + (c.opts.endISO && c.opts.endISO !== c.opts.startISO ? ' a ' + X.toBR(c.opts.endISO) : '') + (c.opts.baseNome ? '  ·  ' + c.opts.baseNome : '') + '  ·  gerado em ' + (c.opts.generatedAtText || '') + '  ·  células amarelas = digitar', { size: 9, italic: true, color: MUTED, h: 'left' });
+    ds.mergeCells('B3:J3'); put('B3', 'Somente pedido principal  ·  Período (fechamento): ' + (c.opts.startISO ? X.toBR(c.opts.startISO) : '') + (c.opts.endISO && c.opts.endISO !== c.opts.startISO ? ' a ' + X.toBR(c.opts.endISO) : '') + (c.opts.baseNome ? '  ·  ' + c.opts.baseNome : '') + '  ·  gerado em ' + (c.opts.generatedAtText || '') + '  ·  células amarelas = digitar', { size: 9, italic: true, color: MUTED, h: 'left' });
     ds.getRow(1).height = 6; ds.getRow(2).height = 40; ds.getRow(3).height = 18; ds.getRow(4).height = 8;
 
     // cartões (linhas 5-7)
@@ -287,9 +295,9 @@
     var XL = (typeof self !== 'undefined' && self.AvRastXlsx) || (typeof require === 'function' ? require('./avrastxlsx.js') : null);
     var temRast = !!(XL && n && tickets.every(function (r) { return r._rast; }));
     var abasRast = temRast ? XL.criar(wb) : null;
-    if (abasRast) { abasRast.ct = partes.ct; abasRast.fz = partes.fz; }
+    if (abasRast) { abasRast.ct = partes.ct; abasRast.fz = partes.fz; abasRast.cx = partes.cx; }
     // com rastreio a aba Avaria fica só com o layout do gestor: as colunas de prazo pela declaração repetiam (e contradiziam) o rastreio
-    var CC = temRast ? COLS.slice(0, COLS.length - NOVAS) : COLS;
+    var CC = temRast ? COLS.slice(0, COLS.length - NOVAS).concat(VEICULO) : COLS;
     var rs = wb.addWorksheet('Resumo', { views: [{ showGridLines: false }], properties: { tabColor: { argb: RED } }, pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
     var av = wb.addWorksheet('Avaria', { views: [{ state: 'frozen', xSplit: 3, ySplit: 1 }] });
     var td = wb.addWorksheet('Taxa diária', { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -308,7 +316,7 @@
       var row = idx + 2;
       var vals = CC.map(function (c) { return c[1] ? c[1](r, idx) : null; });
       var x = av.addRow(vals);
-      CC.forEach(function (c, i) { if (c[3] === 'd') x.getCell(i + 1).numFmt = 'dd/mm/yyyy hh:mm:ss'; if (c[3] === 'v') x.getCell(i + 1).numFmt = '#,##0.00'; });
+      CC.forEach(function (c, i) { if (c[3] === 'h') x.getCell(i + 1).numFmt = '[h]"h"mm'; if (c[3] === 'd') x.getCell(i + 1).numFmt = 'dd/mm/yyyy hh:mm:ss'; if (c[3] === 'v') x.getCell(i + 1).numFmt = '#,##0.00'; });
       var f = X.parseTime(r.closingTime), d = X.parseTime(r.declareTime);
       var sf = f ? X.serial(f) : null, sd = d ? X.serial(d) : null;
       var cE = x.getCell(IX['Coluna1']); cE.value = { formula: L.fec + row + '-INT(' + L.fec + row + ')', result: f ? sf - Math.floor(sf) : undefined }; cE.numFmt = 'hh:mm:ss';
@@ -370,7 +378,7 @@
     rs.getColumn(1).width = 44; rs.getColumn(2).width = 10; rs.getColumn(3).width = 10; rs.getColumn(4).width = 13; rs.getColumn(5).width = 10; rs.getColumn(6).width = 3;
     for (var c = 7; c <= 18; c++) rs.getColumn(c).width = 10;
     var t1 = rs.getCell('A1'); t1.value = 'Avarias · análise detalhada'; t1.font = { bold: true, size: 16, color: { argb: INK } };
-    rs.getCell('A2').value = 'Período (data de fechamento): ' + (opts.startISO ? X.toBR(opts.startISO) : '') + (opts.endISO && opts.endISO !== opts.startISO ? ' a ' + X.toBR(opts.endISO) : '') +
+    rs.getCell('A2').value = 'Somente pedido principal  ·  Período (data de fechamento): ' + (opts.startISO ? X.toBR(opts.startISO) : '') + (opts.endISO && opts.endISO !== opts.startISO ? ' a ' + X.toBR(opts.endISO) : '') +
       (opts.baseNome ? '   ·   ' + opts.baseNome : '') + '   ·   gerado em ' + (opts.generatedAtText || '');
     rs.getCell('A2').font = { color: { argb: 'FF5B6B7D' }, size: 10 };
     function kpi(row, label, value, fmt) {

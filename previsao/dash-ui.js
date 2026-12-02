@@ -243,24 +243,29 @@
   }
   function cartaoRecebido(k, rec, C) {
     const r = rec.r, titulo = S.day === root.U.todayWall() ? 'Descarregado hoje · bipe a bipe' : 'Descarregado no dia · bipe a bipe';
+    // todo bipe de descarga do dia alvo (00:00 a 24:00, ao vivo), em QUALQUER veículo — inclui veículo que chegou antes
+    // ou sem chegada registrada e ainda bipa aqui (carteira.js já soma esses no Volume previsto). "soltos" só aparece
+    // se sobrar diferença: veículo com chegada prevista no futuro que já tem bipe hoje (anomalia a investigar).
     const q = UI.scope === 'DIA' ? r.total : r.turnos[UI.scope];
     const veic = r.veiculos.filter((v) => doEscopo(v) > 0).length;
+    const soltos = Math.max(0, q - C.recebido);
     const linha = UI.scope === 'DIA' ? `T1 <b>${fmtN(r.turnos.T1)}</b> · T2 <b>${fmtN(r.turnos.T2)}</b> · T3 <b>${fmtN(r.turnos.T3)}</b>` : `bipados no ${UI.scope}, em ${pl(veic, 'veículo', 'veículos')}`;
-    const origem = UI.scope === 'DIA' ? `<br>${pl(veic, 'veículo', 'veículos')}: chegaram no dia <b>${fmtN(r.grupos.hoje)}</b> · chegaram antes <b>${fmtN(r.grupos.antes)}</b>${r.grupos.sem ? ` · sem chegada registrada <b>${fmtN(r.grupos.sem)}</b>` : ''}` : '';
-    return k('desc', 'k-desc', titulo, (rec.exato ? '' : '≥ ') + fmtN(q), 'pacotes', `<b>${pc(pct1(C.recebido, C.previsto))}</b> do previsto · ${linha}${origem}`, `último bipe <b>${hms(r.ultimo)}</b> · ${estadoRecebido(rec)}`, pct1(C.recebido, C.previsto));
+    const origem = UI.scope === 'DIA' ? `<br>${pl(veic, 'veículo', 'veículos')} bipando${soltos ? ` · <b>${fmtN(soltos)}</b> sem explicação (ver detalhe)` : ''}` : '';
+    return k('desc', 'k-desc', titulo, (rec.exato ? '' : '≥ ') + fmtN(q), 'pacotes', `<b>${pc(pct1(q, C.previsto))}</b> do previsto · ${linha}${origem}`, `último bipe <b>${hms(r.ultimo)}</b> · ${estadoRecebido(rec)}`, pct1(q, C.previsto));
   }
   function detalheRecebido(rec, S0) {
     const r = rec.r, dia = UI.scope === 'DIA';
     if (!r) return `<h4>Descarregado bipe a bipe</h4><div class="fm">${estadoRecebido(rec)}</div>`;
     const chegada = (v) => (v.chegada ? esc(v.chegada.slice(8, 10) + '/' + v.chegada.slice(5, 7) + ' ' + v.chegada.slice(11, 16)) : 'sem registro');
+    const Cx = root.RECEBTELA.carteira(UI.scope), idsDia = new Set(Cx ? Cx.linhas.map((l) => l.id) : []);
     const linhas = r.veiculos.filter((v) => doEscopo(v) > 0).sort((a, b) => doEscopo(b) - doEscopo(a));
-    const fora = (v) => [v.antes ? fmtN(v.antes) + ' antes do dia' : '', v.depois ? fmtN(v.depois) + ' depois das 23:59' : '', v.rep ? fmtN(v.rep) + ' já contados em outro veículo' : ''].filter(Boolean).join(' · ');
+    const fora = (v) => [v.antes ? fmtN(v.antes) + ' antes do dia' : '', v.depois ? fmtN(v.depois) + ' depois das 23:59' : '', v.rep ? fmtN(v.rep) + ' já contados em outro veículo' : '', idsDia.size && !idsDia.has(v.id) ? 'chegada prevista no futuro (fora do Volume previsto)' : ''].filter(Boolean).join(' · ');
     const horas = r.horas.map((n, h) => ({ n, h })).filter((x) => x.n && (dia || root.RECEBIDO.turnoDaHora(x.h) === UI.scope));
-    const f = `Bipes de descarga na base, lidos na lista de <b>cada veículo</b>, não importa o dia em que ele chegou. O pacote entra no dia e no turno do <b>bipe de recebimento</b> dele e conta uma vez no dia${r.repetidos ? ` (<b>${fmtN(r.repetidos)}</b> estavam em mais de um veículo)` : ''}. Bipe sem viagem não entra. É o <b>Descarregado</b> da conta Volume previsto = Descarregado + Pendente. ${estadoRecebido(rec)}.`;
+    const f = `Bipes de descarga na base feitos <b>no dia alvo</b>, ao vivo, em QUALQUER veículo (do dia alvo ou de outro dia, ainda bipando aqui). O pacote entra no dia e no turno do <b>bipe de recebimento</b> dele e conta uma vez no dia${r.repetidos ? ` (<b>${fmtN(r.repetidos)}</b> estavam em mais de um veículo)` : ''}. Bipe sem viagem não entra. Veículo que chegou antes ou sem chegada registrada também entra no Volume previsto, enquanto estiver bipando aqui; só fica de fora quem tem chegada prevista no futuro. ${estadoRecebido(rec)}.`;
     return `<h4>Descarregado bipe a bipe ${dia ? 'no dia' : 'no ' + UI.scope}</h4><div class="fm">${f}</div>
       <div class="twrap" style="max-height:none;min-height:0"><table class="stt" style="margin:0"><tr><th>Veículo</th><th>Chegada ao ${esc(base())}</th><th>Bipados ${dia ? 'no dia' : 'no turno'}</th><th>1º e último bipe no dia</th><th style="text-align:left">Do mesmo veículo, fora da conta</th></tr>${linhas.map((v) => `<tr><td><b>${esc(v.nome || v.id)}</b><br><small>${esc([v.id, v.placa, v.origem].filter(Boolean).join(' · '))}</small></td><td class="n">${chegada(v)}</td><td class="n"><b>${fmtN(doEscopo(v))}</b>${dia ? `<br><small>T1 ${fmtN(v.turnos.T1)} · T2 ${fmtN(v.turnos.T2)} · T3 ${fmtN(v.turnos.T3)}</small>` : ''}</td><td class="n">${hms(v.ini).slice(0, 5)} → ${hms(v.fim).slice(0, 5)}</td><td><small>${fora(v) || '—'}</small></td></tr>`).join('')}
       <tr class="tot"><td>Total · ${pl(linhas.length, 'veículo', 'veículos')}</td><td></td><td class="n">${fmtN(linhas.reduce((n, v) => n + doEscopo(v), 0))}</td><td></td><td></td></tr></table></div>
-      <div class="twrap" style="margin-top:10px;max-height:none;min-height:0"><table class="stt" style="margin:0"><tr><th>Hora do bipe</th><th>Pacotes</th></tr>${horas.map((x) => `<tr><td>${String(x.h).padStart(2, '0')}:00</td><td class="n">${fmtN(x.n)}</td></tr>`).join('')}</table></div>`;
+`;
   }
 
   // atrasadas de dia anterior que a movimentação coloca em outro dia (não somam neste)
@@ -585,11 +590,12 @@
       const mv = {}; for (const t of ((S.A && (S.A.pool || S.A.trips)) || [])) if (t.x && t.x.mov) mv[t.id] = t.x.mov.when;
       const todas = linhasDoPainel();
       const prin = todas.filter((r) => !r.sec || typeof r.qtd === 'number').map((r) => Object.assign({}, r, { prev: mv[r.id] || null, prevTxt: 'Sem sinal' }));
-      // o que os cartões do painel estão mostrando agora (carteira do dia, bipe a bipe)
-      const car = {}; for (const k of ['DIA', 'T1', 'T2', 'T3']) car[k] = carteira(k);
-      const painel = { car: car.DIA ? car : {}, lendo: !car.DIA && carregando(), rec: recebidoDoDia() };
-      const wb = JC.buildWorkbook(root.ExcelJS, prin.length ? prin : todas, S.day, car.DIA ? car : (painel.lendo ? {} : null));
-      if (S.A && root.XLSX_EXTRA) root.XLSX_EXTRA.add(wb, S.A, { day: S.day, base: S.cfg.baseSimple, tol: S.A.tol, now: D.now(), stats: S.stats, falhas: S.falhas, painel });
+      // com o contador bipe a bipe pronto, a planilha usa a MESMA carteira dos cards (Volume previsto = descarregado + pendente)
+      const cart = root.RECEBTELA && root.RECEBTELA.carteira('DIA') ? { DIA: root.RECEBTELA.carteira('DIA'), T1: root.RECEBTELA.carteira('T1'), T2: root.RECEBTELA.carteira('T2'), T3: root.RECEBTELA.carteira('T3') } : null;
+      const base = prin.length ? prin : todas;
+      const wb = JC.buildWorkbook(root.ExcelJS, cart ? JC.linhasDaCarteira(base.concat(todas.filter((r) => !base.includes(r))), cart.DIA) : base, S.day, cart);
+      // mesmo contador bipe a bipe dos cards (cart = carteira por escopo, rec = contador cheio com os pacotes soltos de veículo de outro dia)
+      if (S.A && root.XLSX_EXTRA) root.XLSX_EXTRA.add(wb, S.A, { day: S.day, base: S.cfg.baseSimple, tol: S.A.tol, now: D.now(), stats: S.stats, falhas: S.falhas, cart, rec: root.RECEBIDO ? root.RECEBIDO.resumo(S.day) : null });
       const buf = await wb.xlsx.writeBuffer();
       const [, m, d] = S.day.split('-');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = `Previsao_de_descarregamento_${d}-${m}.xlsx`;

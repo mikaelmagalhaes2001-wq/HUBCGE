@@ -299,9 +299,15 @@
     x.push('<row r="2" ht="32" customHeight="1">' + sh.head.map(function (h, i) { return '<c r="' + colName(i) + '2" s="1" t="inlineStr"><is><t xml:space="preserve">' + esc(h) + '</t></is></c>'; }).join('') + '</row>');
     for (let r = 0; r < sh.rows.length; r++) {
       const row = sh.rows[r], rn = r + 3, cells = [], z = r % 2 ? 1 : 0;
+      const secao = sh.secoes && sh.secoes.indexOf(r) >= 0;
       for (let c = 0; c < nCols; c++) {
         const v = row[c], ref = colName(c) + rn;
+        if (secao) { cells.push('<c r="' + ref + '" s="1" t="inlineStr"><is><t xml:space="preserve">' + esc(v == null ? '' : v) + '</t></is></c>'); continue; }
         if (v == null || v === '') { cells.push('<c r="' + ref + '" s="' + (3 + z) + '"/>'); continue; }
+        if (typeof v === 'object' && v.f) {                      // fórmula, com o valor já calculado para quem abre sem recalcular
+          const num = typeof v.v === 'number' && isFinite(v.v);
+          cells.push('<c r="' + ref + '" s="' + (pct[c] ? 7 + z : 5 + z) + '"' + (num ? '' : ' t="str"') + '><f>' + esc(v.f) + '</f><v>' + esc(v.v == null ? '' : v.v) + '</v></c>'); continue;
+        }
         if (typeof v === 'number' && isFinite(v)) cells.push('<c r="' + ref + '" s="' + (pct[c] ? 7 + z : 5 + z) + '"><v>' + v + '</v></c>');
         else cells.push('<c r="' + ref + '" s="' + (wrapAll || sh.wrap ? 10 : 3 + z) + '" t="inlineStr"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>');
       }

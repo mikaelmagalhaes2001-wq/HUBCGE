@@ -239,7 +239,7 @@ let visao = null; // { mon, base, quando, verif: Map(billcode -> resultado), esc
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fN = n => Number(n || 0).toLocaleString('pt-BR');
 const TCOR = { T1: '#2563eb', T2: '#e8930c', T3: '#7c4dff' };
-async function baseCge() { let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {}; } catch (_) {} return { base: cfg.base || C.CFG.BASE, cfg }; }
+async function baseCge() { let cfg = {}; try { cfg = (await chrome.storage.local.get('cfg')).cfg || {};; if (cfg.base && /[\/:@]|\d+\.\d+\.\d+/.test(cfg.base)) delete cfg.base; /* o sorter guarda o endereço dele na mesma chave 'cfg' */ } catch (_) {} return { base: cfg.base || C.CFG.BASE, cfg }; }
 
 function desenharVisao() {
   const el = $('visao'); if (!visao) { el.innerHTML = ''; $('conclusao').innerHTML = ''; return; }

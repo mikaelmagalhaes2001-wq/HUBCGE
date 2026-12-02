@@ -99,9 +99,10 @@
 
   function veiculos() {
     const S = root.D.S; if (!S.A || !ehHoje()) return [];
-    const itens = new Map((S.items || []).map((i) => [i.id, i])), agora = agoraSeg();
+    const itens = new Map((S.items || []).map((i) => [i.id, i])), agora = agoraSeg(), mapaC = daCarteira();
     return S.A.trips.map((t) => {
       const it = itens.get(t.id), dx = t.dx || {}; if (!it) return null;
+      const LC = mapaC && mapaC.get(t.id); if (LC && LC.parada) return null; // 1 h ou mais sem bipar: sai da descarga ao vivo; volta sozinho se voltar a bipar
       const recente = t.status === 'DESCARREGADO' && dx.fim && agora - dx.fim.getTime() / 1000 < FEITO_VISIVEL_MIN * 60;
       if (!(t.status === 'DESCARREGANDO' || t.status === 'NO PATIO' || recente)) return null;
       return { t, it, tipo: t.status === 'DESCARREGANDO' ? 'descarregando' : t.status === 'NO PATIO' ? 'patio' : 'feito', carga: Number(dx.carregado) || (it.legC && Number(it.legC.n)) || Number(it.qtd) || 0 };

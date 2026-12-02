@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><script src="web/shim.js"></script><script src="web/adapt.js"></script><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visão Neto · Painel CGE</title>
+<link rel="stylesheet" href="painel.css"><link rel="stylesheet" href="visaoneto.css"></head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Módulos">
+    <div class="brand"><b>J&amp;T Express</b><span>Painel CGE</span></div>
+    <div class="nav">
+      <a href="hub.html" title="Visão geral do Hub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><div>Início<small>Visão geral do Hub</small></div></a>
+            <a href="indicadores.html" title="Metas, regras e Ranking de SCs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10m7 10V4m7 16v-7"/></svg><div>Indicadores<small>Metas, regras e Ranking</small></div></a>
+      <a href="wesley.html" title="Análises Wesley: a operação de ontem por turno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.3 5v14M14.7 5v14M4 9h16"/></svg><div>Análises Wesley<small>Ontem por turno</small></div></a>
+      <a href="recebwesley.html" title="Curva de chegada em CGE: planejado x realizado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M5 16c3 0 3-9 7-9s4 9 7 9"/></svg><div>Recebimento Wesley<small>Curva de chegada em CGE</small></div></a>
+      <a href="visaoneto.html" aria-current="page" title="Veículos adiantados, no prazo e atrasados x janelas de expedição"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11l3 3v7H4zM4 7V5h11M8 19.5a1.5 1.5 0 1 0 0-.01M15 19.5a1.5 1.5 0 1 0 0-.01"/></svg><div>Visão Neto<small>Janelas de expedição</small></div></a>
+      <div class="grp">Operação</div>
+      <a href="painel.html" title="Sem bipe no recebimento"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v9m0 0-3.5-3.5M12 13l3.5-3.5M4 14v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><div>Recebimento (FBR)<small>Sem bipe no recebimento</small></div></a>
+      <a href="exp.html" title="Sem bipe na expedição"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14V5m0 0L8.5 8.5M12 5l3.5 3.5M4 14v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><div>Expedição (D-2)<small>Sem bipe na expedição</small></div></a>
+      <a href="registro.html" title="Recebido, deslacre e prazo de 6h"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg><div>Registro inteligente<small>Recebido, deslacre e prazo de 6h</small></div></a>
+      <a href="arbitragem.html" title="Avaria registrada em até 6 h"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M6 7h12M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0zM8 20h8"/></svg><div>Arbitragem<small>Avaria registrada em até 6 h</small></div></a>
+      <a href="prazo.html" title="Taxa de expedição no prazo e causas"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg><div>Prazo SC→HUB<small>Taxa no prazo e causas</small></div></a>
+      <a href="scsc.html" title="Atraso SC→SC: janelas perdidas e justificativa"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5M17.5 5.5l1.5 1.5"/></svg><div>Atraso SC→SC<small>Janelas perdidas e justificativa</small></div></a>
+      <a href="saida.html" title="Janela de carregamento, atrasos e riscos da saída"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h13V8H3zM16 11h3l2 3v3h-5M12 4v-0M7 19.5a1.5 1.5 0 1 0 0-.01M17 19.5a1.5 1.5 0 1 0 0-.01"/></svg><div>Saída de veículos<small>Janela de carregamento e riscos</small></div></a>
+      <a href="viagens.html" title="Viagens que saíram da base para um destino, com placa, motorista e horários"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h13V8H3zM16 11h3l2 3v3h-5M7 19.5a1.5 1.5 0 1 0 0-.01M17 19.5a1.5 1.5 0 1 0 0-.01M5 5h6"/></svg><div>Viagens por destino<small>Veículo, motorista e horários</small></div></a>
+      <a href="backlog.html" title="Backlog de recebimento, processamento e expedição por turno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v4H4zM6 14h12v3H6zM8 20h8"/></svg><div>Backlog<small>Virada de turno</small></div></a>
+      <a href="indteste.html" title="Indicadores de sort center com números do JMS"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 16l4-5 3 3 5-7M18 7h-3M18 7v3"/></svg><div>Indicadores teste Mikael<small>Sort center · dados do JMS</small></div></a>
+      <a href="sacas.html" title="Chip nas sacas das unidades obrigatórias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8l-2 3h-4zM10 7c-4 3-5 7-5 9a4 4 0 0 0 4 4h6a4 4 0 0 0 4-4c0-2-1-6-5-9z"/></svg><div>Utilização de Sacas<small>Chip por dia, turno e hora</small></div></a>
+      <a href="sacasvivo.html" title="Sacas montadas hoje, em tempo real"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><div>Sacas ao vivo<small>Formação de hoje em tempo real</small></div></a>
+      <a href="estoque.html" title="Estoque de sacas com chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9"/></svg><div>Estoque de sacas<small>Sacas com chip no armazém</small></div></a>
+      <a href="semmov.html" title="Sem movimentação + Report (NF)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><div>SemMov<small>Sem movimentação + Report (NF)</small></div></a>
+      <a href="previsao.html" title="Veículos, rotas e turnos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h13V8H3zM16 11h3l2 3v3h-5M7 19.5a1.5 1.5 0 1 0 0-.01M17 19.5a1.5 1.5 0 1 0 0-.01"/></svg><div>Previsão de descarga<small>Veículos, rotas e turnos</small></div></a>
+      <a href="recebtv.html" title="Recebimento em tela de TV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></svg><div>Recebimento TV<small>Tela única para televisão</small></div></a>
+      <a href="sorter.html" title="Contagem, rejeitos e equipamentos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10l3 3h3M4 12h13M4 17h10l3-3h3"/></svg><div>Sorter<small>Contagem, rejeitos e equipamentos</small></div></a>
+      <a href="polar.html" title="Relatórios do Polar e programação ideal do sorter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v8H4zM8 8v8M12 8v8M16 8v8M7 19h10M7 5h10"/></svg><div>Sorter · Polar<small>Relatórios e programação ideal</small></div></a>
+<a href="sorterdata.html" title="Planilha CGE Sorter Data automática"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM5 9h14M5 14h14M10 9v11"/></svg><div>CGE Sorter Data<small>Produção e planilha automática</small></div></a>
+      <div class="grp">Qualidade</div>
+      <a href="avaria.html" title="Taxa e análise de avarias"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 19h18L12 3Zm0 6v5m0 3v.01"/></svg><div>Avarias<small>Taxa e análise de avarias</small></div></a>
+      <a href="extravio.html" title="Taxa e análise de extravios"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10Zm0-8v-.01M12 8v2"/></svg><div>Extravios<small>Taxa e análise de extravios</small></div></a>
+      <a href="radar.html" title="Carregado e não descarregado"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-4"/></svg><div>Expedido, não chegou<small>Carregado e não descarregado</small></div></a>
+      <a href="enc.html" title="Base de IDs expedidos que não chegaram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-3.5-3.5M12 14l3.5-3.5M5 19h14"/></svg><div>Gerador ENC<small>Base de IDs (5.000 por arquivo)</small></div></a>
+      <div class="grp">Ferramentas</div>
+      <a href="consulta.html" title="Histórico de bipagens de muitos pedidos de uma vez"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 11h7M4 16h5M17 18a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm3-1 2.5 2.5"/></svg><div>Consulta em massa<small>Histórico de muitos pacotes</small></div></a>
+      <a href="nfe.html" title="Nota fiscal pela chave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6"/></svg><div>Consulta NF-e<small>Nota fiscal pela chave</small></div></a>
+      <a href="token.html" title="Copiar o token da sessão"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21m-3 0v3m-3-3v2"/></svg><div>Token<small>Copiar o token da sessão</small></div></a>
+    </div>
+    <div class="rail-foot">
+      <div class="t">Sessão do JMS <span id="tkEstado"></span></div>
+      <div id="tkBox" class="tk">…</div>
+      <div class="row"><button id="tkAtualizar" class="ghost">Atualizar</button><button id="tkAbrir" class="ghost">Abrir JMS</button></div>
+      <p class="hint">O token é capturado sozinho do JMS aberto. Se aparecer “sem token”, abra o JMS, navegue em qualquer tela e clique em Atualizar.</p>
+    </div>
+  </nav>
+
+  <div class="main">
+    <header class="top"><div>
+      <h1>Visão Neto</h1>
+      <p>Veículos que chegam em MG CGE (planejado, real e previsão) conciliados com as janelas de expedição, sincronizado com o JMS e com a Techis.</p>
+    </div></header>
+    <div class="runbar"><div class="bar"><div id="barra"></div></div><div class="statusline"><span id="status">Pronto.</span></div></div>
+
+    <div class="content">
+      <aside class="params">
+        <section class="sec">
+          <h2>Dia e regras</h2>
+          <label for="nDia">Dia</label><input id="nDia" type="date">
+          <div class="row"><button id="nHoje" class="ghost">Hoje</button><button id="nOntem" class="ghost">Ontem</button></div>
+          <label for="nTempo">Tempo de descarga e triagem (min)</label><input id="nTempo" type="number" min="0" step="15">
+          <label for="nTol">Tolerância de prazo (± min)</label><input id="nTol" type="number" min="0" step="5">
+        </section>
+        <section class="sec">
+          <h2>Filtros</h2>
+          <label for="fCls">Classe</label><select id="fCls"></select>
+          <label for="fGrupo">Grupo de embarque</label><select id="fGrupo"></select>
+          <label for="fStatus">Situação da viagem</label><select id="fStatus"></select>
+          <label for="fImpacto">Impacto na janela</label><select id="fImpacto"><option value="">Todos</option><option value="antecipa">Antecipa janela</option><option value="mantem">Mantém janela</option><option value="perde">Perde janela</option><option value="sem">Sem janela</option><option value="fora">Sem janela no dia</option><option value="semcad">Grupo sem janela cadastrada</option></select>
+          <label for="fJan">Janelas de expedição</label><select id="fJan"><option value="">Todas</option><option value="carga">Só com pacotes</option><option value="saldo">Só com saldo diferente do plano</option></select>
+          <label for="fBusca">Buscar</label><input id="fBusca" type="text" placeholder="ID, origem, linha, situação ou destino"><div class="row"><button id="fLimpar" class="ghost">Limpar filtros</button></div>
+        </section>
+        <section class="sec">
+          <h2>Sincronização</h2>
+          <p class="hint"><b>JMS:</b> <span id="sincJms">—</span></p>
+          <p class="hint"><b>Techis:</b> <span id="sincTec">—</span></p>
+          <p class="hint" id="rwInfo"></p>
+          <div class="pbar" title="Progresso da sincronização"><div class="pbt"><div id="pbarI"></div></div><span id="pbarT">0%</span></div>
+          <div class="actions"><button id="rwLer" class="primary">Sincronizar agora</button></div>
+          <p class="hint">Atualiza sozinho a cada minuto, só leitura.</p>
+          <p class="hint" id="rwAviso"></p>
+        </section>
+      </aside>
+
+      <section id="saida">
+        <div class="ledger">
+          <div class="kpis" id="kpis"></div>
+          <div id="comp"></div>
+          <div class="toolbar">
+            <div class="tabs"><button data-aba="prim" class="on">Primárias</button><button data-aba="sec">Secundárias</button></div><button id="nExp" class="primary" title="Resumo, janelas impactadas com o motivo, conciliação por janela, veículos, adiantados e atrasados">Exportar planilha</button>
+          </div>
+          <div id="rwCorpo" class="dvwrap"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<script src="ui.js"></script>
+<script src="lib/exceljs.min.js"></script>
+<script src="recebwesley-grupos.js"></script>
+<script src="visaoneto-plano.js"></script><script src="previsao/techis.js"></script><script src="recebwesleycore.js"></script>
+<script src="recebwesleycoleta.js"></script>
+<script src="visaonetocore.js"></script><script src="visaoneto.js"></script>
+</body></html>

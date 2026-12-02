@@ -56,7 +56,7 @@
       passo();
       await Promise.all(Array.from({ length: 6 }, async () => { const api = nova(); while (prox <= paginas) { if (ctrl.signal.aborted) throw new C.Cancelado('Cancelado'); const p = prox++; const d = await api.pagina(null, p); if (ctrl.signal.aborted) throw new C.Cancelado('Cancelado'); regs.push(...(d.records || [])); lidas++; passo(); aviso(`Lendo o Monitoramento: página ${lidas} de ${paginas}…`); } }));
       if (!regs.length) throw new Error('o Monitoramento não retornou pedidos');
-      let base = C.CFG.BASE; try { const { cfg } = await chrome.storage.local.get('cfg'); if (cfg && cfg.base) base = cfg.base; } catch (_) {}
+      let base = C.CFG.BASE; try { const { cfg } = await chrome.storage.local.get('cfg'); if (cfg && cfg.base && !/[\/:@]|\d+\.\d+\.\d+/.test(cfg.base)) base = cfg.base; /* o sorter guarda o endereço dele na mesma chave 'cfg' */ } catch (_) {}
       andamento(0.97, 'Montando a análise', `Organizando ${nf(regs.length)} registros por fluxo, tempo parado e local…`); await respirar();
       A = F.analisar(regs, base); quando = Date.now(); falhou = 0; sel = null;
       avisoLeitura = total && A.linhas.length < total * 0.98 ? `O JMS informa ${nf(total)} registros e a leitura ficou com ${nf(A.linhas.length)} pedidos diferentes (a lista muda enquanto é lida).` : '';

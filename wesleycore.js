@@ -237,9 +237,14 @@
     const linhas = plan.map((v) => {
       const atraso = v.saida ? minutos(v.planoSaida, v.saida) : null;
       const sit = v.saida ? (atraso > TOL ? 'atrasada' : atraso < -TOL ? 'adiantada' : 'no horário') : v.saiuSemHora ? 'saiu sem horário no JMS' : 'não saiu';
-      return { id: v.id, nome: v.nome, destino: v.destino, placa: v.placa, sec: v.sec, plano: v.planoSaida, saida: v.saida, atraso, sit, pacotes: v.c ? v.c.n : 0 };
+      // segundo momento: o LACRE do veículo (fechamento da carga) contra a mesma saída planejada
+      const atrasoLacre = v.lacre ? minutos(v.planoSaida, v.lacre) : null;
+      const sitLacre = v.lacre ? (atrasoLacre > TOL ? 'atrasada' : atrasoLacre < -TOL ? 'adiantada' : 'no horário') : 'sem lacre';
+      return { id: v.id, nome: v.nome, destino: v.destino, placa: v.placa, sec: v.sec, plano: v.planoSaida, saida: v.saida, atraso, sit, lacre: v.lacre || null, atrasoLacre, sitLacre, pacotes: v.c ? v.c.n : 0 };
     }).sort((a, b) => (a.plano < b.plano ? -1 : 1));
     const conta = (s) => linhas.filter((x) => x.sit === s).length;
+    const contaL = (s) => linhas.filter((x) => x.sitLacre === s).length;
+    const medidasL = linhas.filter((x) => x.sitLacre !== 'sem lacre'), dentroL = contaL('no horário') + contaL('adiantada');
     const medidas = linhas.filter((x) => x.sit !== 'saiu sem horário no JMS');
     const dentro = conta('no horário') + conta('adiantada');
     // carregamento: veículos que COMEÇARAM a carregar no turno (1º ao último bipe de carga na base)
@@ -258,7 +263,8 @@
       pacotes: fluxo ? fluxo.pacotes : comBipe.reduce((s, x) => s + x.q, 0), veiculosBipados: fluxo ? fluxo.lista.length : comBipe.length,
       porVeiculo: comBipe.map((x) => ({ id: x.v.id, nome: x.v.nome, destino: x.v.destino, placa: x.v.placa, sec: x.v.sec, pacotes: x.q, total: x.v.c.n })).sort((a, b) => b.pacotes - a.pacotes),
       saidas: { veiculos: sairam.length, volume: sairam.reduce((s, v) => s + (v.c ? v.c.n : 0), 0), semBipe: sairam.filter((v) => !v.c || !v.c.n).length },
-      aderencia: { previstas: plan.length, medidas: medidas.length, dentro, noHorario: conta('no horário'), adiantadas: conta('adiantada'), atrasadas: conta('atrasada'), naoSairam: conta('não saiu'), semHora: conta('saiu sem horário no JMS'), pct: pct(dentro, medidas.length), itens: linhas },
+      aderencia: { previstas: plan.length, medidas: medidas.length, dentro, noHorario: conta('no horário'), adiantadas: conta('adiantada'), atrasadas: conta('atrasada'), naoSairam: conta('não saiu'), semHora: conta('saiu sem horário no JMS'), pct: pct(dentro, medidas.length), itens: linhas,
+        lacre: { medidas: medidasL.length, dentro: dentroL, noHorario: contaL('no horário'), adiantadas: contaL('adiantada'), atrasadas: contaL('atrasada'), semLacre: contaL('sem lacre'), pct: pct(dentroL, medidasL.length) } },
       carga: Object.assign(tempos(lista), { emAndamento: abertas.length, viraram: viraram.length, semDuracao: umBipe.length, pph: pct(lista.reduce((s, x) => s + x.bipes * FIM_PCT / 100, 0), lista.reduce((s, x) => s + x.min, 0) / 60) })
     };
   }
@@ -440,6 +446,7 @@
     { id: 'chip', nome: 'Utilização de sacas com chip', unid: 'nas bases autorizadas', tipo: 'pct', meta: 0.95, ler: (x) => (x.sacas ? x.sacas.chip.pct : null) },
     { id: 'exped', nome: 'Expedição', unid: 'pacotes carregados', tipo: 'qtd', ler: (x) => (x.exped && x.exped.fonte === 'bipagem' ? x.exped.pacotes : null) },
     { id: 'aderencia', nome: 'Aderência às janelas de expedição', unid: 'saíram na janela', tipo: 'pct', ler: (x) => (x.exped ? x.exped.aderencia.pct : null) },
+    { id: 'aderlacre', nome: 'Aderência às janelas pelo lacre', unid: 'lacradas na janela', tipo: 'pct', ler: (x) => (x.exped && x.exped.aderencia.lacre ? x.exped.aderencia.lacre.pct : null) },
     { id: 'tcarga', nome: 'Tempo de carregamento', unid: 'média por veículo', tipo: 'min', menor: true, ler: (x) => (x.exped ? x.exped.carga.media : null) }
   ];
 

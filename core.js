@@ -20,6 +20,8 @@
     AV_SUM_URL: 'https://gw.jtjms-br.com/servicequality/breakage/rate/getBreakageRateData', ROTA_AV: 'damageRate', PAG_AV: 1000,
     EX_DET_URL: 'https://gw.jtjms-br.com/servicequality/missingStatisticsReport/detailPage',
     EX_SUM_URL: 'https://gw.jtjms-br.com/servicequality/missingStatisticsReport/page', ROTA_EX: 'lossRate',
+    // filtro "Pedidos principais/filhos" dos dois relatórios no JMS: '' = Todos, 'MAIN' = Pedido principal, 'SUB' = Pedido secundário
+    PEDIDOS_AV_EX: 'MAIN',
     REP_URL: 'https://gw.jtjms-br.com/businessindicator/bigdataReport/detail/consolidated_statements', ROTA_REP: 'MergeBill',
     SCAN_SITE: '310000', REGIONAL: 'MG', BASE: 'MG CGE', CGE_COD: '53102',
     LOTE_REMESSAS: 200, LOTE_IDS: 100, PAG: 100, PAG_DESCARGA: 500, DESCARGA_UNICA: 60000, WORKERS_DESCARGA: 3,
@@ -400,20 +402,20 @@
   class AvariaDetalheApi extends Jms {
     constructor(token, opts = {}) {
       super(token, CFG.ROTA_AV, null, { ...opts, kind: 'avdet', nome: 'avarias (detalhe)' });
-      this.tamanho = CFG.PAG_AV; this.ini = opts.ini; this.fim = opts.fim;
+      this.tamanho = CFG.PAG_AV; this.ini = opts.ini; this.fim = opts.fim; this.pedidos = opts.pedidos ?? CFG.PEDIDOS_AV_EX;
     }
     _req(pagina, itens) {
-      const body = { current: pagina, size: this.tamanho, organizationType: 3, statisticalStartDate: this.ini, statisticalEndDate: this.fim, waybillNos: Array.isArray(itens) ? itens : [], countryId: '1' };
+      const body = { current: pagina, size: this.tamanho, organizationType: 3, statisticalStartDate: this.ini, statisticalEndDate: this.fim, waybillNos: Array.isArray(itens) ? itens : [], countryId: '1', mainSubCode: this.pedidos };
       return this.fetch(CFG.AV_DET_URL, { method: 'POST', headers: { ...this.cab(), 'Content-Type': 'application/json;charset=UTF-8' }, body: JSON.stringify(body), signal: this._signal() });
     }
   }
   class AvariaResumoApi extends Jms {
     constructor(token, opts = {}) {
       super(token, CFG.ROTA_AV, null, { ...opts, kind: 'avsum', nome: 'avarias (resumo)' });
-      this.tamanho = CFG.PAG_AV; this.ini = opts.ini; this.fim = opts.fim; this.centro = opts.centro || CFG.CGE_COD;
+      this.tamanho = CFG.PAG_AV; this.ini = opts.ini; this.fim = opts.fim; this.centro = opts.centro || CFG.CGE_COD; this.pedidos = opts.pedidos ?? CFG.PEDIDOS_AV_EX;
     }
     _req(pagina) {
-      const body = { current: pagina, size: this.tamanho, organizationCode: this.centro, organizationType: 3, dateType: 1, startDate: this.ini, endDate: this.fim, countryId: '1' };
+      const body = { current: pagina, size: this.tamanho, organizationCode: this.centro, organizationType: 3, dateType: 1, startDate: this.ini, endDate: this.fim, countryId: '1', mainSubCode: this.pedidos };
       return this.fetch(CFG.AV_SUM_URL, { method: 'POST', headers: { ...this.cab(), 'Content-Type': 'application/json;charset=UTF-8' }, body: JSON.stringify(body), signal: this._signal() });
     }
   }
@@ -421,20 +423,20 @@
   class ExtravioDetalheApi extends Jms {
     constructor(token, opts = {}) {
       super(token, CFG.ROTA_EX, null, { ...opts, kind: 'exdet', nome: 'extravios (detalhe)' });
-      this.tamanho = CFG.PAG_AV; this.ini = opts.ini; this.fim = opts.fim; this.centro = opts.centro || CFG.CGE_COD;
+      this.tamanho = CFG.PAG_AV; this.ini = opts.ini; this.fim = opts.fim; this.centro = opts.centro || CFG.CGE_COD; this.pedidos = opts.pedidos ?? CFG.PEDIDOS_AV_EX;
     }
     _req(pagina) {
-      const body = { current: pagina, size: this.tamanho, networkCode: String(this.centro), orgType: 3, beginDate: this.ini, endDate: this.fim, waybillNos: [], countryId: '1' };
+      const body = { current: pagina, size: this.tamanho, networkCode: String(this.centro), orgType: 3, beginDate: this.ini, endDate: this.fim, waybillNos: [], countryId: '1', mainSubCode: this.pedidos };
       return this.fetch(CFG.EX_DET_URL, { method: 'POST', headers: { ...this.cab(), 'Content-Type': 'application/json;charset=UTF-8' }, body: JSON.stringify(body), signal: this._signal() });
     }
   }
   class ExtravioResumoApi extends Jms {
     constructor(token, opts = {}) {
       super(token, CFG.ROTA_EX, null, { ...opts, kind: 'exsum', nome: 'extravios (resumo)' });
-      this.tamanho = CFG.PAG_AV; this.ini = opts.ini; this.fim = opts.fim; this.centro = opts.centro || CFG.CGE_COD;
+      this.tamanho = CFG.PAG_AV; this.ini = opts.ini; this.fim = opts.fim; this.centro = opts.centro || CFG.CGE_COD; this.pedidos = opts.pedidos ?? CFG.PEDIDOS_AV_EX;
     }
     _req(pagina) {
-      const body = { current: pagina, size: this.tamanho, networkCode: String(this.centro), dateType: 1, orgType: 3, startDate: this.ini, endDate: this.fim, countryId: '1' };
+      const body = { current: pagina, size: this.tamanho, networkCode: String(this.centro), dateType: 1, orgType: 3, startDate: this.ini, endDate: this.fim, countryId: '1', mainSubCode: this.pedidos };
       return this.fetch(CFG.EX_SUM_URL, { method: 'POST', headers: { ...this.cab(), 'Content-Type': 'application/json;charset=UTF-8' }, body: JSON.stringify(body), signal: this._signal() });
     }
   }

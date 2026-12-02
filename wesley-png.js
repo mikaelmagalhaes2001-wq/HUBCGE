@@ -32,24 +32,6 @@
     if (borda) { g.strokeStyle = borda; g.lineWidth = 1.5; g.stroke(); }
   }
 
-  /** barras dos 7 dias; serie = [{rot, dia, v, sel}] com v null quando o dia não tem o dado */
-  function barras(g, x, y, w, h, serie, escala, meta, cor, px, eixo) {
-    if (eixo) { fonte(g, px - 2); g.textAlign = 'left'; g.fillStyle = CINZA; g.fillText(eixo, x, y + px * 0.75, w); }
-    const passo = w / 7, base = y + h - px * 1.6, topo = y + px * (eixo ? 2.8 : 1.5), alt = base - topo;
-    if (meta) { const my = base - alt * (meta / escala); g.setLineDash([7, 5]); g.strokeStyle = VERM; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, my); g.lineTo(x + w, my); g.stroke(); g.setLineDash([]); }
-    g.textAlign = 'center';
-    serie.forEach((s, i) => {
-      const cx = x + passo * i + passo / 2, ha = s.v !== null && s.v !== undefined, bh = ha ? Math.max(3, alt * Math.min(1, s.v / escala)) : 0;
-      if (ha) { g.globalAlpha = s.sel ? 0.75 : 1; caixa(g, x + passo * (i + 0.2), base - bh, passo * 0.6, bh, s.sel ? cor : '#E3E8EF', null, 3); g.globalAlpha = 1; }
-      fonte(g, px, s.sel ? 700 : 600);
-      const r = ha ? s.rot : '–', lw = g.measureText(r).width;
-      g.fillStyle = '#fff'; g.fillRect(cx - lw / 2 - 3, base - bh - px - 7, lw + 6, px + 3);
-      g.fillStyle = s.sel ? TINTA : CINZA; g.fillText(r, cx, base - bh - 7);
-      fonte(g, px - 1, s.sel ? 700 : 400); g.fillText(s.dia, cx, base + px + 5);
-    });
-    g.textAlign = 'left';
-  }
-
   // ---------- listas ----------
   /** larguras: colunas de números pegam o que precisam; a primeira fica com o resto */
   function larguras(g, t, total) {
@@ -179,7 +161,7 @@
     const g0 = medidor();
     const altVis = Math.max(...d.turnos.map((t) => quadros(g0, t.visual, 0, 0, COL - 48, false)));
     const altApoio = Math.max(...d.turnos.map((t) => t.apoio.reduce((s, a) => { fonte(g0, 21); return s + quebrar(g0, a, COL - 48).length * 29; }, 0)), 58);
-    const hCartao = 70 + 148 + altVis + altApoio + 230 + 18;
+    const hCartao = 252 + altVis + altApoio;
     const altListas = d.turnos.map((t) => (t.listas.length ? t.listas.reduce((s, q) => s + lista(g0, q, 0, 0, COL, false) + 22, 14) : 0));
     const hListas = Math.max(...altListas);
     fonte(g0, 19); const regra = quebrar(g0, 'Como é calculado: ' + d.regra, LARG - 2 * M - 40), hRegra = regra.length * 28 + 28;
@@ -197,15 +179,9 @@
       g.textAlign = 'right'; fonte(g, 19); g.fillStyle = CINZA; g.fillText(t.janela, x + COL - 24, y + 44); g.textAlign = 'left';
       fonte(g, 76, 700); g.fillStyle = tom(t.cls); g.fillText(t.valor, x + 22, y + 160);
       fonte(g, 22); g.fillStyle = CINZA; const sub = quebrar(g, t.unid, COL - 260); sub.slice(0, 2).forEach((s, k) => g.fillText(s, x + 24, y + 196 + k * 26));
-      if (t.comp) {
-        g.textAlign = 'right';
-        fonte(g, 28, 700); g.fillStyle = tom(t.comp.cls) === TINTA ? CINZA : tom(t.comp.cls); g.fillText(t.comp.txt, x + COL - 24, y + 192);
-        fonte(g, 17); g.fillStyle = CINZA; g.fillText(t.comp.base, x + COL - 24, y + 218); g.textAlign = 'left';
-      }
       quadros(g, t.visual, x + 24, y + 232, COL - 48, true, /rejeito/i.test(d.nome));
       let ya = y + 252 + altVis;
       t.apoio.forEach((a, k) => { ya += texto(g, a, x + 24, ya, COL - 48, 21, k ? CINZA : TINTA, k ? 400 : 600, 29); });
-      barras(g, x + 18, y + 218 + altVis + altApoio + 20, COL - 36, 220, t.serie, t.escala, d.meta, COR[t.t], 18, d.eixo);
     });
     y += hCartao + 18;
     if (hListas) {
@@ -223,9 +199,9 @@
 
   // ---------- resumo geral ----------
   function resumo(dados, m) {
-    const HL = 292, g0 = medidor();
+    const HL = 192, g0 = medidor();
     const yIni = M + 132 + 20 + avisos(g0, 0, m, false);
-    const { c, g } = tela(yIni + 70 + dados.length * HL + 60 + M);
+    const { c, g } = tela(yIni + 70 + dados.length * HL + M);
     g.fillStyle = FUNDO; g.fillRect(0, 0, LARG, c.height);
     let y = cabecalho(g, 'Resumo geral: turnos e total', m);
     y += avisos(g, y, m, true);
@@ -242,38 +218,35 @@
       fonte(g, 22, 700); g.fillStyle = TINTA; g.fillText(d.nome, M + 18, y + 28);
       g.fillStyle = LINHA; g.fillRect(M + 12, y + 40, larg - 24, 1.5);
       d.turnos.forEach((t, i) => {
-        const x = xDe(i), meio = 400;
+        const x = xDe(i), meio = 340;
         if (i) { g.fillStyle = LINHA; g.fillRect(x - VAO / 2, y + 48, 1.5, alt - 56); }
         ponto(g, x + 24, y + 62, 6, COR[t.t]); fonte(g, 18, 600); g.fillStyle = CINZA; g.fillText(t.nome + ' · ' + t.janela, x + 38, y + 68);
         fonte(g, 50, 700); g.fillStyle = tom(t.cls); g.fillText(t.valor, x + 16, y + 126);
-        if (t.comp) { fonte(g, 18, 700); g.fillStyle = tom(t.comp.cls) === TINTA ? CINZA : tom(t.comp.cls); g.fillText(`${t.comp.txt} ${t.comp.base}`, x + 18, y + 154); }
-        const v = t.visual, yv = y + (t.comp ? 168 : 146), lv = meio - 36;
+        const v = t.visual, xv = x + meio, yv = y + 56, lv = COL - meio - 18;
         if (v && v.resumo) {
-          const tem = barraFina(g, v, x + 18, yv, lv, 6);
+          const tem = barraFina(g, v, xv, yv, lv, 6);
           v.resumo.slice(0, 4).forEach((l, k) => {
             const base = yv + (tem ? 16 : 0) + k * 23 + 18;
-            ponto(g, x + 22 + (l.sub ? 12 : 0), base - 5, l.sub ? 3 : 4, PALETA[l.cor]);
-            fonte(g, 15, l.sub ? 400 : 700); g.fillStyle = l.sub ? CINZA : TINTA; g.fillText(l.r, x + 32 + (l.sub ? 12 : 0), base, lv - 118 - (l.sub ? 12 : 0));
-            g.textAlign = 'right'; fonte(g, 17, 700); g.fillStyle = TINTA; g.fillText(l.v, x + 18 + lv, base); g.textAlign = 'left';
+            ponto(g, xv + 4 + (l.sub ? 12 : 0), base - 5, l.sub ? 3 : 4, PALETA[l.cor]);
+            fonte(g, 15, l.sub ? 400 : 700); g.fillStyle = l.sub ? CINZA : TINTA; g.fillText(l.r, xv + 14 + (l.sub ? 12 : 0), base, lv - 118 - (l.sub ? 12 : 0));
+            g.textAlign = 'right'; fonte(g, 17, 700); g.fillStyle = TINTA; g.fillText(l.v, xv + lv, base); g.textAlign = 'left';
           });
         } else if (v && v.blocos.length) {
-          const tem = barraFina(g, v, x + 18, yv, lv, 6);
+          const tem = barraFina(g, v, xv, yv, lv, 6);
           // os quatro primeiros números diferentes de zero
           v.blocos.filter((q) => q[0] !== '0').slice(0, 4).forEach((q, k) => {
-            const cx = x + 18 + (k % 2) * (lv / 2 + 4), cy = yv + (tem ? 16 : 0) + Math.floor(k / 2) * 46, bw = lv / 2 - 4;
+            const cx = xv + (k % 2) * (lv / 2 + 4), cy = yv + (tem ? 16 : 0) + Math.floor(k / 2) * 46, bw = lv / 2 - 4;
             fonte(g, 20, 700); g.fillStyle = q[2] === 'vermelho' && !/rejeito/i.test(d.nome) ? VERM : TINTA; g.fillText(q[0], cx, cy + 20, bw);
             ponto(g, cx + 4, cy + 32, 4, PALETA[q[2]]);
             fonte(g, 13); g.fillStyle = CINZA; g.fillText(q[1], cx + 13, cy + 36, bw - 14);
           });
         } else {
           fonte(g, 16); g.fillStyle = CINZA;
-          quebrar(g, t.apoio[0] || t.unid, lv).slice(0, 3).forEach((s, k) => g.fillText(s, x + 18, yv + 10 + k * 20));
+          quebrar(g, t.apoio[0] || t.unid, lv).slice(0, 4).forEach((s, k) => g.fillText(s, xv, yv + 18 + k * 20));
         }
-        barras(g, x + meio - 10, y + 48, COL - meio, alt - 60, t.serie, t.escala, d.meta, COR[t.t], 14, d.eixo);
       });
       y += HL;
     }
-    fonte(g, 18); g.fillStyle = CINZA; g.fillText('Barras: o mesmo turno nos 7 dias até o dia analisado (traço = dia sem esse dado). Seta: comparação com a média dos dias anteriores que têm dado.', M, y + 30);
     return c;
   }
 

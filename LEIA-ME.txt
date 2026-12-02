@@ -1,4 +1,224 @@
-﻿2.114.0 (29/11/2026) - Rejeito manual na produção do dia (sorter)
+﻿2.124.26 - Previsao de descarregamento (corrige bug real, pedido do usuario de acuracia total no dia): desde a 2.124.19, veiculo que chegou ANTES do dia alvo ou sem chegada registrada no JMS, mas que continua bipando no dia alvo, ficava de fora do Volume previsto e do Pendente (so entrava no card 'Descarregado hoje bipe a bipe', como 'soltos'). Isso contradizia o proprio rotulo do grupo 'Chegaram antes ou sem chegada registrada, com descarga no dia' (carteira.js), que ja previa incluir esses veiculos, e fazia o Volume previsto ficar menor que a carga real em andamento (no dia 02/12 isso deu 81.874 pacotes 'soltos', 82% do bipado do dia, um numero grande demais pra ser so o caso raro da meia-noite). Corrigido: agora esses veiculos entram no Volume previsto e no Pendente tambem (grupo 'Chegaram antes/sem chegada'), igual ja faziam as viagens do painel; so fica de fora quem tem chegada prevista no FUTURO (ainda nao e carga do dia). Com isso 'Descarregado hoje' (bipe a bipe) e o Volume previsto voltam a fechar a mesma conta (previsto = descarregado + pendente), e o '% do previsto' passa a comparar o mesmo universo dos dois lados. Testado com dados sinteticos: veiculo do painel + 1 que chegou no dia anterior ainda bipando + 1 sem chegada registrada + 1 com chegada futura (sem bipe, corretamente fora) - recebido bateu exatamente com o contador cheio (bipe a bipe) e a conta fechou (confere = true) em todos os casos. Arquivos: previsao/carteira.js (regra de inclusao), previsao/dash-ui.js (texto do card e do detalhe, que citavam a regra antiga).
+
+2.124.25 - Previsao de descarregamento: a planilha (aba Resumo) ganha um bloco novo no final ('MESMO NUMERO DOS CARDS DO PAINEL') com Volume previsto, Descarregado, % descarregado e Pendente pelo MESMO contador bipe a bipe que os cards do painel usam (carteira.js), mais o 'Descarregado hoje · todo veiculo' (com os pacotes soltos de veiculo de outro dia) e quantos sao soltos. As linhas antigas ('Descarregado (pacotes)' etc., que usam a lista agregada do JMS e podem atrasar) continuam do jeito que estavam, para dar para comparar as duas fontes lado a lado. Arquivos: previsao/dash-ui.js (passa cart/rec) e previsao/dash-xlsx.js.
+
+2.124.24 - Previsao de descarregamento (pedido do usuario, conciliacao inteligente de veiculo perto da meia-noite): veiculo que CHEGOU num dia mas so comecou a ser descarregado de fato (deslacre/1o bipe) no dia seguinte passa a valer o dia em que a descarga comecou, nao o da chegada. Exemplo real testado: chegada 01/12 23:50, deslacre 02/12 00:02, 1o bipe 02/12 00:05 -> o veiculo sai do dia 01/12 e entra no 02/12 (Volume previsto, Pendente e Descarregado do painel), automaticamente, sem mexer em nada mais. Sem inicio de descarga ainda (so chegada/check-in), continua valendo o dia da chegada, como antes. Veiculo que chega e descarrega no mesmo dia tambem nao muda. Testado com dados sinteticos reproduzindo o cruzamento da meia-noite (via previsao/core.js descarga()). Arquivo: previsao/dash-data.js (previstaClassify).
+
+2.124.23 - Previsao de descarregamento: o card 'Descarregado hoje · bipe a bipe' volta a contar TODO pacote bipado no dia, em qualquer veiculo (inclusive os poucos pacotes soltos de veiculo que chegou em outro dia e ainda bipa aqui); antes esse card so contava os veiculos do dia-alvo (carteira), igual ao Volume previsto, e os soltos ficavam de fora do numero mostrado. Volume previsto, Pendente e a composicao por grupo continuam so com os veiculos do dia-alvo (sem mudanca). Testado com dados sinteticos: a soma de Descarregando + Patio + Com diferenca + Em transito + Ainda na origem bate exatamente com o Pendente, e o novo total do card bate com o contador bipe a bipe cheio. Arquivo: previsao/dash-ui.js.
+
+2.124.22 - Previsao de descarregamento (so o pedido): veiculo do painel que chegou, ja bipou (mais de 1% da carga) e esta ha 1 hora ou mais sem bipar sai de 'descarregando'/pendente (concluido com diferenca) e sai da Descarga ao vivo; se voltar a bipar, volta sozinho a ser considerado recebendo. Antes isso valia so para veiculo fora do painel. Arquivos: previsao/carteira.js e previsao/aovivo.js.
+
+2.124.21 - Previsao de descarregamento (autorizado, so o pedido): o dia alvo tem somente planejados do dia, atrasados que chegaram no dia e adiantados que chegaram no dia; veiculo que chegou em outro dia fica fora (inclusive o grupo 'Chegaram antes' e o patio de dias anteriores). 'Descarregado hoje' = bipado de 00:00 a 24:00 do dia alvo, ao vivo, so desses veiculos; T1/T2/T3 pela mesma conta. A planilha usa a mesma carteira dos cards (linhas e totais por turno e Total Geral iguais ao painel). Nada alem disso foi alterado.
+
+2.124.20 - Previsao de descarregamento: o card 'Descarregado hoje' (bipe a bipe) deixa de somar todos os bipes da base (inclusive de veiculos que chegaram em outros dias, o que dava mais de 100 mil) e passa a mostrar so o bipado no dia alvo pelos veiculos que chegaram no dia alvo, igual ao Volume previsto e a planilha. Turnos T1/T2/T3 do card pela mesma conta; janela de detalhe lista so esses veiculos (tabela por hora removida).
+
+2.124.19 - Previsao de descarregamento: veiculos que chegaram em dia anterior ao dia alvo saem de vez do recebimento e da planilha (antes entravam as linhas 'Chegaram antes' que ainda bipavam no dia, com 1 a 5 pacotes soltos e viagens de 29/11, 30/11 e 01/12). O dia alvo so tem quem chegou no dia alvo.
+
+2.124.18 - Previsao de descarregamento (autorizado): o dia alvo passa a conter so veiculos que CHEGARAM no dia alvo (planejados, adiantados e atrasados). Viagem que chegou/concluiu em outro dia deixa de somar no dia alvo (so entra o que ainda esta bipando nele), e veiculo parado no patio so conta se chegou no proprio dia alvo. Os numeros do dia caem em relacao a 2.124.17.
+
+2.124.17 - Previsao de descarregamento: a planilha agora fecha com os cards do painel. Antes somava o volume das viagens (e o bipado por viagem); agora usa a mesma carteira dos cards (Volume previsto = descarregado bipe a bipe + pendente), com as mesmas linhas, e os totais por turno (T1/T2/T3) e Total Geral iguais aos do painel. Se o contador bipe a bipe ainda nao terminou, a planilha usa a regra antiga.
+
+2.124.16 - Visao Neto: janelas de expedicao SOMENTE do dia alvo (antes somava tambem o dia seguinte e os numeros ficavam altos); nova classe 'Sem janela no dia' (carga que nao tem mais janela no dia) fora de ganha/perde; filtro de impacto e resumo atualizados. Auditado com o JMS real: 27/27 veiculos identicos, classificacao 27/27, saidas do dia iguais (10 saidas / 51.065 pac), mix por grupo da primaria identico (17.424 pac). Pacotes por veiculo seguem a regra de descarga do Recebimento (pode diferir do cabecalho da viagem).
+
+2.124.15 - Visao Neto: secao 'ID por ID' (aberta por padrao) mostra para cada veiculo onde ganha e onde perde (etiquetas clicaveis); 'Quem ganha' passa a incluir os veiculos no prazo (janela prevista garantida) alem dos adiantados; explicacao do quadrado separa pacotes de adiantados e de no prazo; planilha com colunas 'Onde ganha' e 'Onde perde'. Testado com dados reais do JMS.
+
+2.124.14 - Visao Neto: CORRIGIDO bug que impedia abrir a janela flutuante ao clicar nas janelas (quadradinhos) e nos veiculos; cards do recebimento/expedicao e KPIs clicaveis com o que compoe o numero (13 janelas testadas com dados reais do JMS); quadradinhos sem texto cortado.
+
+2.124.13 - Visao Neto: Quem ganha / Quem perde em quadradinhos (hora, grupo, pacotes e veiculos), cor mais forte para o maior impacto; clique abre a explicacao.
+
+2.124.12 - Visao Neto: progressao em % na barra do topo, na linha de status e numa barra no painel de sincronizacao.
+
+2.124.11 - Visao Neto: 'Quem ganha / Quem perde' maiores; ao clicar na janela abre explicacao em texto de por que ganha ou perde (com motivos somados, veiculos e desvio medio) e a lista de veiculos.
+
+2.124.10 - Visao Neto: primeira visao limpa com 'Quem ganha' e 'Quem perde' por janela; clique na janela mostra os veiculos e o porque, clique no veiculo mostra tudo dele (planejado, real, previsao, Techis, grupos). Dashboard, tabelas e notas ficam recolhidos.
+
+2.124.9 - Visao Neto: barra de progresso por etapas (viagens do JMS, saidas, Techis veiculo a veiculo, destino dos pacotes); card 'Chegarao adiantados (previsao Techis)'; veiculos a caminho marcados como 'previsao' na classe.
+
+2.124.8 - Visao Neto: tela com cards do recebimento no topo e so duas abas (Primarias e Secundarias), cada uma com dashboard explicado, janelas impactadas com motivo, veiculos e janelas de expedicao. Planilha com 3 abas: Dashboard explicado, Janelas impactadas e Veiculos (filtro por tipo, classe, grupo e motivo).
+
+2.124.7 - Visao Neto: aba Dashboard, aba Janelas impactadas (com motivo) e exportacao de planilha, tudo separado por primarias e secundarias. SemMov (e Avarias/Exp/Extravio): corrigido o nome da base, que vinha como o endereco do sorter (http://10.1.164.9) porque o sorter grava na mesma chave 'cfg'; com isso o 'Parado dentro do CGE' e 'A caminho' voltam a contar.
+
+2.124.6 - Visao Neto: H EXPED de todos os 20 grupos de embarque da planilha (horarios em fracao de dia eram ignorados); janelas seguem o JMS e usam o plano onde o JMS nao tem padrao; novos filtros (situacao da viagem, impacto na janela, janelas com pacotes/saldo, busca por destino, limpar filtros).
+
+2.124.5 - Visao Neto: padrao de saidas de CGE lido ao vivo do JMS (3+ dos ultimos 15 dias, renovado a cada hora); tabela fixa so de reserva.
+
+2.124.4 - Visao Neto: o JMS manda nas janelas de expedicao; o H EXPED do plano de docas so vale onde o JMS nao tem padrao (MG CHV passa a usar 11:00, 18:00 e 22:00).
+
+2.124.3 - Visao Neto no padrao dos modulos Avarias/Extravios (parametros a esquerda, KPIs, abas, tabelas); faixa fixa comparando recebimento x expedicao (planejado, real e previsao); sincronizacao visivel com JMS e Techis (leitura a cada 60 s); colunas Planejado / Real / Previsao.
+
+2.124.2 - Visao Neto: janelas completas com o padrao de saida de CGE lido no JMS (todas as bases, 16 dias) e RESUMO RAPIDO no topo (quem ganha janela, quem perde, proximas janelas).
+
+2.124.1 - Visao Neto: veiculos e janelas separados em Primarias (JMS: Consulta de viagens) e Secundarias (JMS: Consulta de viagens secundaria), para achar no JMS pelo mesmo nome.
+
+2.124.0 - NOVO modulo VISAO NETO (visaoneto.html, menu logo abaixo de Recebimento Wesley): veiculos do dia (viagens para MG CGE) classificados em adiantados, no prazo e atrasados (chegada real, previsao da Techis ou plano), com destino dos pacotes por grupo de embarque (plano de docas), momento em que a carga fica disponivel (tempo de descarga e triagem ajustavel) e impacto nas janelas de expedicao (H EXPED do plano de docas + saidas de CGE no JMS, primaria/troncal e secundaria): janela prevista -> possivel, antecipa/mantem/perde. Tabela de janelas x veiculos com previsto, entra por adiantamento, sai por atraso e saldo. Cards filtram a lista; dicas em tudo.
+
+2.123.21 - Recebimento Wesley: lembrete fixo acima dos cards (Visao diaria e Visao hora/hora) de que Chegada, Deslacrado e Recebido incluem os veiculos ATRASADOS que chegaram no periodo e os ADIANTADOS (contam no dia planejado), com a contagem real de viagens e pacotes de cada um.
+
+2.123.20 - Recebimento Wesley: dicas em tudo. Ao passar o mouse em qualquer card, titulo de secao, coluna, linha de tabela, legenda e no indicador de leitura, aparece uma explicacao do que significa e como e calculado.
+
+2.123.19 - Recebimento Wesley: viagem planejada ainda sem carga (nenhum pacote carregado) sai do Planejado (pacotes, contagem de viagens e lista do card) e volta a previsao em tempo real assim que comeca a ser carregada.
+
+2.123.18 - Recebimento Wesley: o painel flutuante dos cards agora explica o numero (como e calculado, com os valores reais do periodo: viagens por tipo, regra do dia planejado, concluidas x em descarga, e nos GAPs a formula com os dois lados), alem da lista de viagens por ID.
+
+2.123.17 - Recebimento Wesley: cards clicaveis. Ao clicar em Planejado, Chegada ao centro, Deslacrado, Recebido ou nos GAPs abre um painel flutuante com as viagens (por ID) que formam o numero: tipo, origem, linha, status, datas, data considerada e pacotes, com total que confere com o card, filtro e atualizacao automatica. Revisao completa contra o JMS (15 dias): datas e status de 397 viagens iguais ao JMS; volume de 396 de 397 iguais (1 viagem com parada intermediaria explicada); totais dos cards = soma das viagens.
+
+2.123.16 - Recebimento Wesley: regra do dia planejado. Viagem que chegou, foi deslacrada ou descarregada antes do dia planejado conta no dia planejado (no horario planejado) em Chegada, Deslacrado e Recebido. So o que atrasa cai no dia em que aconteceu.
+
+2.123.14 - Recebimento Wesley: Chegada ao centro tambem passa a contar pelo dia/hora da entrada na operacao (deslacre; sem deslacre, a chegada real). Planejado, Chegada, Deslacrado e Recebido formam um funil coerente: viagem planejada para o dia e descarregada nele conta em todos, mesmo que tenha chegado antes da meia-noite.
+
+2.123.13 - Recebimento Wesley: Recebido (descarregado) passa a contar pelo dia/hora do deslacre (descarga em CGE), nao pela chegada. Viagem planejada para o dia X e descarregada no dia X conta no plano, mesmo que tenha chegado antes da meia-noite. Chegada ao centro continua pela chegada real.
+
+2.123.11 - Recebimento Wesley em tempo real: as descargas em andamento sao relidas do JMS a cada ~20 s (painel redesenha sozinho) e a leitura completa roda a cada ~40 s.
+
+2.123.10 - Recebimento Wesley: o Recebido (descarregado) do dia atual passa a refletir a operacao: viagens deslacradas que ainda descarregam entram so com o que ja foi bipado (lido do JMS, releitura a cada ~90 s), nao mais com o volume todo. Em dias passados nada muda (tudo concluido).
+
+2.123.9 (01/12/2026) - Recebimento Wesley no menu lateral do Inicio, logo abaixo de Analises Wesley.
+
+2.123.8 (01/12/2026) - Recebimento Wesley: volume das viagens que so param em CGE
+- Conferido no JMS contra o painel do gestor (01/12): as 10 viagens com destino em CGE batem exatamente. Nas que so param em CGE o volume passa a ser a soma da descarga (tipo 2) em CGE na lista de bipes da viagem, e nao a contagem da pagina de descarga, que inclui bipes repetidos.
+
+2.123.7 (01/12/2026) - Recebimento Wesley: tabelas de base, ID e dia no formato do gestor
+- Base de entrega: grupo mesclado, segundo segmento, base do plano de docas e linha TOTAL do grupo acumulada por hora.
+- Visao por ID da viagem: Status, Pacotes (todos), % entre os IDs, Viagem, Transporte, Origem, Planejado/Chegada/Deslacre/Realizado MG CGE, Desvio (h), Pacotes MG CGE e Carregados na origem, com filtros de grupo e base.
+- Visao por dia: colunas do gestor, sem filtro proprio.
+- Leitura do JMS: limite de 30 s por consulta, 3 tentativas e 4 viagens em paralelo (o JMS deixou de responder com muita carga).
+
+2.123.8 (01/12/2026) - Recebimento Wesley: abre direto no dia de hoje
+- As três visões (diária, por hora e por origem) abrem e leem somente o dia de hoje. Para ampliar, troque as datas inicial e final.
+- Enquanto você não mexer nas datas, a tela acompanha a virada do dia sozinha (sempre o dia atual).
+- A leitura continua trazendo 3 dias antes e 3 depois só para separar "recebido de dias anteriores/posteriores"; a tela mostra o período escolhido.
+
+2.123.7 (01/12/2026) - Análises Wesley: aderência às janelas também pelo lacre
+- Novo indicador "Aderência às janelas pelo lacre", no grupo Expedição, ao lado de "Aderência às janelas de expedição" (que segue pela saída registrada/checkout).
+  Mesma saída planejada, mesma tolerância; muda só o horário medido (lacre da carga). Sem horário de lacre fica fora da conta e é contado à parte.
+  Tem número no cartão, placar, tabela por veículo (saída planejada, lacre, diferença, situação, saída real) e regra escrita.
+- Cada consulta de bipagens da leitura de operação passa a ter limite de 60 s (repete em vez de travar).
+- 2.122.0 acompanha na mesma versão: taxas de expedição com pessoas automáticas, tempo ideal por leituras.
+
+2.123.6 (01/12/2026) - Recebimento Wesley: grupos de embarque
+- As bases de entrega do JMS ('GVR -MG', 'F NSR-MG', 'VAG -MG') agora casam com o plano de docas ('DC GVR 001', 'DC NSR 001-MG', 'VAG') ignorando o sufixo -MG, o prefixo DC/F e o 001. Antes quase tudo caia em 'Sem grupo de embarque'.
+
+2.123.5 (01/12/2026) - Recebimento Wesley: grupos e bases de entrega
+- A repartição por base de entrega agora lê a descarga das maiores viagens da janela (não só do período), relê descargas em andamento a cada 5 minutos e mostra o andamento da leitura no lugar de 'Nada para estes filtros'.
+
+2.123.4 (01/12/2026) - Recebimento Wesley: texto das tabelas escuras estava preto sobre preto; corrigido.
+
+2.123.3 (01/12/2026) - Recebimento Wesley no visual do painel do gestor
+- Fundo preto em toda a página, banner com logo J&T e mascote, cartões com borda vermelha, gráfico com barras empilhadas e acumulados, tabelas de itens (linhas = itens, colunas = dias/horas), grupos com Acumulado e Veículo, filtros próprios por seção, barras de rolagem escuras.
+
+2.123.2 (01/12/2026) - Recebimento Wesley ocupa a página inteira
+- Sem as laterais cinza: o fundo escuro preenche toda a área da tela.
+
+2.123.1 (01/12/2026) - Recebimento Wesley desenha aos poucos
+- A tela não ficava vazia até terminar: agora mostra os números conforme as viagens são lidas, e as duas listas do JMS (primárias e secundárias) são pedidas juntas.
+
+2.123.0 (01/12/2026) - Novo módulo "Recebimento Wesley"
+- Painel de curva de chegada em CGE (planejado x chegada ao centro x deslacre x recebido) no formato do painel do gestor: visão diária, hora a hora,
+  por origem (sacas, recebido em sacas, batido), por grupo de embarque, por base de entrega, por ID de viagem e por dia planejado.
+- 100% JMS, sem planilha e sem Techis: lê as viagens com parada em CGE, lê 3 dias antes e 3 dias depois do período (recebido de dias anteriores/posteriores
+  e datas futuras) e se atualiza sozinho a cada minuto. Grupos de embarque e bases vêm do plano de docas (recebwesley-grupos.js).
+
+2.122.0 (01/12/2026) - Taxas de expedição com causa real e pessoas automáticas; Wesley com backlog
+ANÁLISES WESLEY - ADERÊNCIA ÀS JANELAS EM DOIS MOMENTOS
+- O número principal continua pela SAÍDA registrada do veículo (checkout). Agora a mesma janela também é medida pelo LACRE da carga:
+  placar, linha de apoio e tabela por veículo mostram os dois (saída real, lacre, diferença e situação de cada um).
+- Leitura do tempo ideal: cada consulta ao JMS passa a ter limite de 60 s e é repetida, em vez de travar a análise.
+TAXAS DE EXPEDIÇÃO (SC->SC e SC->HUB)
+- TUDO AUTOMÁTICO: a única coisa que se digita é a quantidade de pessoas (programadas e presentes) de cada turno.
+  Saíram da tela as opções de cruzamento (ficam sempre ligadas) e os campos de tempo, volume, horas e tolerância.
+- TEMPO IDEAL pelo rastreio do JMS: leituras por hora que 1 em cada 4 horas de posto já sustenta x pacotes por
+  leitura. Posto = coletor, balança ou entrada da esteira. Uma saca lida conta como uma leitura. O ensacamento feito
+  pela máquina fica fora da conta de pessoas. Sem amostra, o sistema lê horas inteiras sozinho.
+- Atividades medidas: descarga com coletor e balança, alimentação da esteira, triagem e ensacamento manual (com a
+  criação da saca), carregamento e rejeito manual (balanças 23, 24 e 25).
+- O número é o MÍNIMO de postos bipando: quem só movimenta carga, troca saca ou carrega sem bipar não aparece no JMS.
+  Por isso, sobra no quadro não é afirmada como "havia gente suficiente".
+- A leitura da operação começa e termina em virada de turno (00, 06, 14 e 22 h).
+- Motivo real de cada janela: sem tempo, planejamento, efeito dominó, ritmo, ordem ou saída; gente só com o quadro.
+- Veredito de cada viagem atrasada, com o que aconteceu com os pacotes dela, quem cumpriu e a diretiva.
+- "Relatório para enviar": Resumo, Janela a janela, Veículo a veículo e Rota a rota em imagem. Só sai como
+  CONFERIDO se as conferências fecharem; senão sai marcado como PRÉVIA.
+- Planilha em poucas abas, a primeira igual ao painel, com justificativa por atraso.
+- Correções: a regra "chegada planejada após o corte" não vale mais quando o plano era antes do corte; em relatório
+  de vários dias, o horário planejado não vira mais a média de datas diferentes.
+ANÁLISES WESLEY
+- "Reler o dia" voltou a funcionar.
+- Todos os veículos são lidos: viagem grande é lida em várias passadas até bater o total do JMS, falha é relida até
+  3 rodadas, e o que ainda faltar é avisado pelo número da viagem. Selo de cobertura na tela.
+- Novo quadro "Backlog de turno para turno" (tela e imagem).
+Depois de atualizar: Recarregar a extensão e usar "Reler o dia" no Wesley (o backlog precisa das bipagens novas).
+
+2.121.0 (01/12/2026) - Análises Wesley lê somente o dia alvo
+- O motor e a tela leem apenas o dia que está na tela (sem escolha, ontem). Os outros dias da semana não são mais
+  puxados, nem no JMS nem no sorter.
+- Trocou de dia: a leitura do dia anterior para na hora. Ao voltar, continua de onde parou.
+- Saíram o gráfico de 7 dias e a comparação "vs N dias" dos cartões e das imagens, porque dependiam da semana.
+- Dias já lidos continuam guardados.
+
+2.120.0 (01/12/2026) - Análises Wesley sem a linha de conferência nos cartões
+- Saiu de todos os cartões do módulo (tela e imagem) a linha com ✓, ! ou ○ que dizia com o que o número foi
+  conferido. Os avisos de leitura incompleta continuam no topo da tela.
+
+2.119.0 (01/12/2026) - Análises Wesley: Recebimento sem a linha laranja
+- Os cartões do Recebimento (T1, T2, T3 e Total) mostram só o volume e o gráfico; saiu a linha de conferência,
+  na tela e na imagem. Viagem que não pôde ser lida continua avisada no topo da tela.
+
+2.118.0 (01/12/2026) - Prazo SC→HUB e Atraso SC→SC: janela a janela, FIFO de descarga, FIFO do piso e equipe
+- "Por que atrasou": cada perda entra em UM motivo final (veículo, planejamento, sem viagem de saída, FIFO de
+  descarga, descarga parada, fila, poucos coletores, FIFO do piso, lote em pico/normal, ficou para trás, saída,
+  sem dado), marcado como "comprovado" (sai dos horários) ou "indício" (precisa confirmar).
+- Janela a janela: para cada corte perdido, quem saiu NO PRAZO comparado com quem perdeu (chegada, descarga,
+  tempo até sair, caminhão), o que permitiu cumprir, o que decidiu a janela e o que fazer.
+- SC→SC: lê também as partidas das 24 h antes de cada corte perdido para achar quem saiu no prazo na mesma janela
+  (no máximo 4 dias extras). Esses entram só na comparação; os números do topo continuam sendo os do período.
+- FIFO de descarga: cada veículo na ordem de chegada; "passado na frente" = chegou depois e começou a descarregar
+  antes. Justificado só se o outro tinha corte mais cedo. Início = 1º bipe depois do deslacre. Mostra quando a
+  espera foi toda antes do deslacre e quantos pacotes teriam feito a janela na ordem certa (estimativa).
+- FIFO do piso: carga já descarregada antes do corte que ficou enquanto um grupo descarregado 30 min ou mais
+  depois, do mesmo destino e corte, saiu no prazo.
+- Equipe e paradas: aparelhos diferentes bipando por hora (aparelho não é pessoa), veículos na fila e intervalos
+  sem nenhum bipe de descarga com veículo esperando. Só guarda quantidades e horários.
+- Operação: lê todos os bipes de descarga do trecho (24 h por padrão, até 72 h) que termina depois da janela que
+  mais perdeu, e uma amostra de 10 min por hora do carregamento. Medido: 24 h em cerca de 5 a 10 minutos.
+- Planilha: um arquivo único por módulo (um do SC→SC e um do SC→HUB) com Conclusão por janela, No prazo x fora,
+  Motivo final, FIFO descarga, Quem passou na frente, FIFO piso, Equipe por hora, Descarga parada, causa raiz,
+  abas do relatório e cada perda com o motivo. Percentuais, diferenças e contagens são fórmulas.
+- Arquivos novos: janela.js (análise) e operacao.js (leitura dos bipes, só leitura).
+
+2.117.0 (01/12/2026) - Avarias e Extravios com o filtro "Pedido principal"
+- Os dois módulos puxam o resumo diário e a lista do JMS com "Pedidos principais/filhos" = Pedido principal
+  (antes vinha "Todos"). Vale para a tela, os gráficos, a planilha e a taxa por milhão; os Indicadores de avaria e
+  extravio usam o mesmo filtro. A Arbitragem continua procurando também os pedidos filhos.
+- Conferido no JMS de 24 a 30/11: avaria Todos 331 tickets / 1.502.541 processados; Principal 327 / 1.458.079;
+  Secundário 4 / 44.462 (principal + secundário = todos). Extravio: as 1.044 ordens são todas de pedido principal;
+  só o processado muda (1.502.541 → 1.458.079), então a taxa por milhão sobe.
+
+2.116.0 (01/12/2026) - Análises Wesley: o dia alvo primeiro, com o manual na frente
+- Por que o manual não aparecia: o motor só lia o manual depois de terminar viagens e relatórios do dia (leitura
+  longa) e, se as viagens falhassem, nunca lia. A tela também não se atualizava enquanto as horas chegavam.
+- Dia alvo = o dia que está na tela (sem escolha, ontem). Ordem do motor: manual do alvo (24 horas de descarga),
+  depois viagens e relatórios, carregamento, batidos e esteira do alvo; só então ontem e os outros dias.
+- Trocou o dia na tela: a leitura de outro dia dá a vez ao novo alvo. O sorter também começa pelo alvo.
+- O manual não depende mais das viagens, e o rejeito manual aparece por turno assim que as horas do turno chegam.
+- Medido no JMS em 01/12: manual de 30/11 em 2 min 42 s (185.371 bipagens), 8.476 pacotes (balança 24: 4.038;
+  balança 25: 4.438), as 24 horas com a contagem igual à do JMS.
+- Depois de atualizar, clique em "Recarregar a extensão" e abra o Hub de novo pelo ícone.
+
+2.115.0 (01/12/2026) - Avarias: deslacre -> início da descarga e causas do atraso por pacote
+- Para cada pacote, pelo ID do veículo em que ele chegou: deslacre, início da descarga e a duração entre os dois
+  (aba Tickets, detalhe do produto, abas Avaria, Rastreio por produto e Causas por pacote da planilha).
+- Início da descarga = 1º bipe de descarga da viagem na base a partir do deslacre. O campo "início de descarga"
+  do JMS conta bipes soltos feitos antes (em 8 de 14 viagens medidas, 13 a 29 h antes do deslacre).
+- Aba "3 · Causas do atraso": onde o tempo passou (caminhão parado, demora para começar a descarga, fila na
+  descarga, processo interno), causa principal e tudo que contribuiu em cada pacote (caminhão, descarga,
+  processo interno, passagem pelo CGE, dado que falta no JMS). O JMS não grava o motivo das demoras.
+- "Por que as outras bases bipam no prazo e o CGE não": a mesma régua nos dois lados, por etapa, por momento do
+  registro, por hora do dia, por turno e por base, com registro em lote e simulação. Vale só para os produtos
+  reclamados contra o CGE (por isso o percentual das outras bases não é o desempenho geral delas).
+- Planilha: abas "CGE x outras bases", "Causas por pacote" e "Fatores por pacote", com as contas em fórmulas.
+- A geração demora mais: o sistema lê os bipes de descarga de cada viagem (veículo grande = lista grande).
+
+2.114.0 (29/11/2026) - Rejeito manual na produção do dia (sorter)
 - Processado do dia e de cada hora = peças do sorter + rejeito manual (balanças 23, 24 e 25) que não caiu em
   saída do sorter. Pacote pesado na balança que também passou no sorter não soma de novo.
 - Vale no mapa (Produção do dia e gráfico hora a hora), na visão geral (Processado hoje e meta), nas metas

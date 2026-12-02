@@ -9,7 +9,9 @@
     <div class="nav">
       <a href="hub.html" title="Visão geral do Hub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><div>Início<small>Visão geral do Hub</small></div></a>
             <a href="indicadores.html" title="Metas, regras e Ranking de SCs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10m7 10V4m7 16v-7"/></svg><div>Indicadores<small>Metas, regras e Ranking</small></div></a>
-      <a href="wesley.html" title="Análises Wesley: a operação de ontem por turno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.3 5v14M14.7 5v14M4 9h16"/></svg><div>Análises Wesley<small>Ontem por turno, com a semana</small></div></a>
+      <a href="wesley.html" title="Análises Wesley: a operação de ontem por turno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.3 5v14M14.7 5v14M4 9h16"/></svg><div>Análises Wesley<small>Ontem por turno</small></div></a>
+      <a href="recebwesley.html" title="Curva de chegada em CGE: planejado x realizado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M5 16c3 0 3-9 7-9s4 9 7 9"/></svg><div>Recebimento Wesley<small>Curva de chegada em CGE</small></div></a>
+      <a href="visaoneto.html" title="Veículos adiantados, no prazo e atrasados x janelas de expedição"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11l3 3v7H4zM4 7V5h11M8 19.5a1.5 1.5 0 1 0 0-.01M15 19.5a1.5 1.5 0 1 0 0-.01"/></svg><div>Visão Neto<small>Janelas de expedição</small></div></a>
       <div class="grp">Operação</div>
       <a href="painel.html" title="Sem bipe no recebimento"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v9m0 0-3.5-3.5M12 13l3.5-3.5M4 14v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><div>Recebimento (FBR)<small>Sem bipe no recebimento</small></div></a>
       <a href="exp.html" title="Sem bipe na expedição"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14V5m0 0L8.5 8.5M12 5l3.5 3.5M4 14v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><div>Expedição (D-2)<small>Sem bipe na expedição</small></div></a>
@@ -62,7 +64,7 @@
           <label for="avIni">De</label><input id="avIni" type="date">
           <label for="avFim">Até</label><input id="avFim" type="date">
           <div class="row"><button id="avOntem" class="ghost">Ontem</button><button id="av7" class="ghost">Últimos 7 dias</button><button id="avMes" class="ghost">Mês até ontem</button></div>
-          <p class="hint">Mesma data considerada do relatório no JMS. A taxa é por milhão de pedidos processados no CGE.</p>
+          <p class="hint">Mesma data considerada do relatório no JMS, com o filtro “Pedidos principais/filhos” em <b>Pedido principal</b>. A taxa é por milhão de pedidos processados no CGE.</p>
         </section>
 
         <section class="sec">
@@ -80,12 +82,13 @@
         <div class="ledger">
           <div class="kpis" id="kpis"></div>
           <div class="toolbar">
-            <div class="tabs"><button id="avTabDash" class="on">1 · Contra nós</button><button id="avTabNos">2 · O que o CGE fez</button><button id="avTabRast">Rastreio por produto</button><button id="avTabTab">Tickets de avaria</button></div>
+            <div class="tabs"><button id="avTabDash" class="on">1 · Contra nós</button><button id="avTabNos">2 · O que o CGE fez</button><button id="avTabCau">3 · Causas do atraso</button><button id="avTabRast">Rastreio por produto</button><button id="avTabTab">Tickets de avaria</button></div>
             <input id="filtro" placeholder="Filtrar" aria-label="Filtrar resultados" hidden>
-            <button id="avExportar" class="primary" disabled title="Contra nós, O que o CGE fez, rastreio por produto, aba Avaria no layout do gestor e taxa diária">Exportar análise</button>
+            <button id="avExportar" class="primary" disabled title="Contra nós, O que o CGE fez, Causas do atraso, rastreio por produto, aba Avaria no layout do gestor e taxa diária">Exportar análise</button>
           </div>
           <div id="avDash" class="dvwrap"></div>
           <div id="avNos" class="dvwrap" hidden></div>
+          <div id="avCau" class="dvwrap" hidden></div>
           <div id="avRast" class="dvwrap" hidden></div>
           <div class="tbl" hidden style="--vazio:'Nenhum resultado. Escolha o período e use Gerar avarias.'"><table id="tabela"><thead></thead><tbody></tbody></table></div>
           <div id="rodape" hidden></div>
@@ -101,6 +104,7 @@
 <script src="core.js"></script>
 <script src="expcore.js"></script>
 <script src="expdet.js"></script>
+<script src="avcausas.js"></script>
 <script src="avrastreio.js"></script>
 <script src="avrastxlsx.js"></script>
 <script src="avcore.js"></script>

@@ -38,7 +38,7 @@ async function fetchJms(url, init) {
 }
 async function aprendidos() {
   const { aprendidos: a = {} } = await chrome.storage.session.get('aprendidos');
-  return { scsc: a[PATH_SCSC], viagem: a['/transportation/tmsShipment/page'] };
+  return { scsc: a[PATH_SCSC], viagem: a['/transportation/tmsShipment/page'], scan: a['/operatingplatform/scanRecordQuery/listPage'] };
 }
 
 // ---------- período ----------
@@ -47,6 +47,64 @@ function diaPadrao(n) { const d = new Date(); d.setDate(d.getDate() - n); $('scI
 $('scHoje').onclick = () => diaPadrao(0); $('scOntem').onclick = () => diaPadrao(1); $('scAnt').onclick = () => diaPadrao(2);
 const sqlDt = v => String(v || '').replace('T', ' ').slice(0, 19).replace(/^(\S+ \d\d:\d\d)$/, '$1:00');
 (async () => { diaPadrao(1); const l = await chrome.storage.local.get('scscCfg'); $('scSc').value = (l.scscCfg && l.scscCfg.sc) || C.CFG.CGE_COD; })();
+
+// ---------- comparação e operação ----------
+const MIN_JANELA = 50, MAX_DIAS_EXTRA = 4;
+const sqlMs = t => new Date(t).toISOString().slice(0, 19).replace('T', ' ');
+/** lê as partidas das 24 h anteriores a cada corte com perda relevante, fora do período; devolve só as remessas NO PRAZO dessas janelas */
+async function lerComparacao(op, sc, ini, fim, regs, avisos) {
+  const porCorte = new Map();
+  regs.forEach(r => { if (/^Fora/i.test(r.arrivalTimely || '') && r.startTime) porCorte.set(r.startTime, (porCorte.get(r.startTime) || 0) + 1); });
+  const alvo = [...porCorte].filter(([, n]) => n >= MIN_JANELA).sort((a, b) => b[1] - a[1]);
+  const tIni = X.ts(ini), tFim = X.ts(fim);
+  const faixas = [], janelas = new Set(), semComp = [];
+  let horas = 0;
+  for (const [corte] of alvo) {
+    const t = X.ts(corte); if (t == null) continue;
+    let de = t - 86400000, ate = t;
+    // o que já está no período não precisa ser lido de novo
+    for (const f of faixas.concat([{ de: tIni, ate: tFim }])) { if (de >= f.de && de < f.ate) de = f.ate; if (ate > f.de && ate <= f.ate) ate = f.de; }
+    if (ate - de > 60000) {
+      if (horas + (ate - de) / 3600000 > MAX_DIAS_EXTRA * 24) { semComp.push(corte); continue; }
+      horas += (ate - de) / 3600000; faixas.push({ de, ate });
+    }
+    janelas.add(corte);
+  }
+  if (semComp.length) avisos.push(`${semComp.length} janela(s) menores ficaram sem os pedidos no prazo anteriores ao período (limite de ${MAX_DIAS_EXTRA} dias extras de leitura).`);
+  const chave = r => [r.billCode, r.sendShipmentNo, r.arriveShipmentNo, r.packageCode, r.startTime].join('|');
+  const vistos = new Set(regs.map(chave)), saida = [];
+  for (let i = 0; i < faixas.length; i++) {
+    const f = faixas[i], de = sqlMs(f.de), ate = sqlMs(f.ate - 1000);
+    log(`Comparação: lendo partidas de ${de} a ${ate}…`);
+    const api = new C.ScScApi(token, { ...op, ini: de, fim: ate, centro: sc, aoPagina: (n, t) => progresso(0.43 + 0.07 * (i + n / (t || 1)) / faixas.length, `Quem saiu no prazo (${i + 1}/${faixas.length}): página ${n}/${t}...`) });
+    const lidas = await api.lote({});
+    if (lidas.length < api.total) avisos.push(`Comparação incompleta: ${lidas.length} de ${api.total} linhas entre ${de} e ${ate}.`);
+    for (const r of lidas) {
+      if (!janelas.has(r.startTime) || !/^No prazo/i.test(r.arrivalTimely || '')) continue;
+      const k = chave(r); if (vistos.has(k)) continue; vistos.add(k); saida.push(r);
+    }
+  }
+  if (saida.length) {
+    log(`Comparação: ${saida.length} remessas no prazo das mesmas janelas, que partiram antes do período.`);
+    avisos.push(`${saida.length.toLocaleString('pt-BR')} remessas no prazo das mesmas janelas partiram fora do período escolhido e entraram só para comparar (os números do topo continuam sendo os do período). O “fora do prazo” de cada janela conta as partidas do período.`);
+  }
+  return saida;
+}
+async function lerOperacao(op, sc, baseNome, previa, maxH, avisos, p0, p1) {
+  const f = Janela.faixaOperacao(previa.todas, maxH);
+  if (!f) { avisos.push('Sem horários de chegada nos atrasados: não há trecho de operação para ler.'); return null; }
+  log(`Operação: lendo bipes de ${sqlMs(f.de)} a ${sqlMs(f.ate)} (pode levar alguns minutos).`);
+  if (f.cortado) avisos.push(`A operação foi lida só nas ${maxH} horas que concentram mais perdas (${sqlMs(f.de).slice(0, 16)} a ${sqlMs(f.ate).slice(0, 16)}). Fora desse trecho não há FIFO de descarga nem equipe.`);
+  try {
+    const o = await Operacao.coletar(C, token, op, { base: sc, baseNome, de: f.de, ate: f.ate, idsExtra: previa.linhas.map(x => x.viagemCheg), log, progresso: (p, m) => progresso(p0 + (p1 - p0) * p, m) });
+    log(`Operação: ${o.veiculos.length} veículos e ${o.horas.filter(h => h.descarga).length} horas de bipes lidas.`);
+    if (o.divergencias.length) { o.divergencias.forEach(d => log('  aviso: ' + d)); avisos.push(`A leitura da operação teve ${o.divergencias.length} diferença(s); veja o registro da execução.`); }
+    return o;
+  } catch (e) {
+    if (e instanceof C.TokenInvalido || e instanceof C.Cancelado) throw e;
+    log('Não consegui ler a operação (' + e.message + ').'); avisos.push('A leitura da operação falhou: sem FIFO de descarga e sem equipe nesta análise.'); return null;
+  }
+}
 
 // ---------- execução ----------
 async function rodar() {
@@ -74,9 +132,17 @@ async function rodar() {
     log(`${fora.length} remessas fora do prazo; ${regs.filter(r => /Sem rota/i.test(r.arrivalTimely || '')).length} sem rota cadastrada; ${regs.filter(r => /^No prazo/i.test(r.arrivalTimely || '')).length} no prazo.`);
     const trips = { porId: new Map(), chegada: new Map(), saida: [] };
     const avisos = brutos.length < api.total ? [`Relatório incompleto: ${brutos.length} de ${api.total} linhas.`] : [];
+    // quem saiu NO PRAZO numa janela perdida partiu antes do corte, muitas vezes antes do período escolhido: lê esse trecho só para comparar
+    let comparacao = [];
+    if ($('scComp').checked && fora.length) {
+      try {
+        comparacao = await lerComparacao(op, sc, ini, fim, regs, avisos);
+      } catch (e) { if (e instanceof C.TokenInvalido || e instanceof C.Cancelado) throw e; log('Não consegui ler os pedidos no prazo anteriores ao período (' + e.message + ').'); avisos.push('A leitura dos pedidos no prazo anteriores ao período falhou: a comparação das janelas fica incompleta.'); }
+    }
+    const comTudo = regs.concat(comparacao);
     if ($('scTrans').checked && fora.length) {
       // chegadas de todas as linhas: o painel compara os tempos de quem atrasou com os de quem saiu no prazo
-      const idsCh = [...new Set(regs.map(r => String(r.arriveShipmentNo || '').trim().toUpperCase()).filter(Boolean))];
+      const idsCh = [...new Set(comTudo.map(r => String(r.arriveShipmentNo || '').trim().toUpperCase()).filter(Boolean))];
       const idsSa = [...new Set(fora.map(r => String(r.sendShipmentNo || '').trim().toUpperCase()).filter(Boolean))];
       const t = fora.flatMap(r => [X.ts(r.startTime), X.ts(r.plannedArrivalTime), X.ts(r.actualArrivalTime)]).filter(Boolean);
       const tmin = Math.min(...t), tmax = Math.max(...fora.map(r => X.ts(r.actualDispatchTime)).filter(Boolean), Date.now());
@@ -101,10 +167,23 @@ async function rodar() {
     const A = X.analisar(regs, trips, { tolMin: +$('scTol').value || 30 });
     const periodo = ini.slice(0, 16).replace('T', ' ') + ' a ' + fim.slice(0, 16).replace('T', ' ');
     const sheets = X.sheets(A, { periodo });
-    dados = { A, sheets, sc, ini, fim, periodo };
+    // conferência da taxa: o que o JMS marcou, linha a linha, contra o que entrou na conta
+    const marcados = regs.filter(r => /^No prazo/i.test(r.arrivalTimely || '')).length, semMarca = A.noPrazo - marcados;
+    const info = { total: A.total, noPrazo: A.noPrazo, fora: A.fora, semRota: A.semRota, taxa: A.taxa, conferencia: [
+      ['Linhas do relatório lidas', brutos.length, brutos.length >= api.total ? `CONFERE: o JMS informa ${api.total.toLocaleString('pt-BR')}.` : `NÃO CONFERE: o JMS informa ${api.total.toLocaleString('pt-BR')}; a taxa abaixo é parcial.`],
+      ['Linhas repetidas retiradas', brutos.length - regs.length, 'Mesma remessa, viagem, lote e janela conta uma vez.'],
+      ['No prazo + fora + sem rota', A.noPrazo + A.fora + A.semRota, A.noPrazo + A.fora + A.semRota === A.total ? 'CONFERE com as linhas que ficaram.' : 'NÃO CONFERE com as linhas que ficaram.'],
+      ['Contadas no prazo sem a marca “No prazo” do JMS', semMarca, semMarca ? 'ATENÇÃO: linhas sem marca de prazo entram como no prazo.' : 'CONFERE: toda linha no prazo tem a marca do JMS.']] };
+    dados = { A, sheets, sc, ini, fim, periodo, info };
     aba = -1; pag = 0;
     if (!$('scTrans').checked) avisos.push('Cruzamento com o transporte desligado: não dá para saber se havia viagem de saída nem a fase do atraso do veículo.');
-    dados.painel = await CausaDash.montar($('crView'), { linhas: CausaRaiz.deScsc(A, regs, trips), unidade: 'remessas', tolMin: +$('scTol').value || 30, aviso: avisos.join(' ') });
+    const linhas = CausaRaiz.deScsc(A, comTudo, trips), tolMin = +$('scTol').value || 30;
+    let operacao = null;
+    if ($('scOper').checked && fora.length) {
+      const previa = CausaRaiz.analisar(linhas, { unidade: 'remessas', tolMin });
+      operacao = await lerOperacao(op, sc, (fora.find(r => r.startName) || {}).startName || C.CFG.BASE, previa, +$('scHoras').value || 24, avisos, 0.87, 0.99);
+    }
+    dados.painel = await CausaDash.montar($('crView'), { linhas, unidade: 'remessas', tolMin, aviso: avisos.join(' '), operacao, taxa: info });
     log(`Pronto em ${((Date.now() - t0) / 1000).toFixed(0)}s: ${A.fora} remessas fora do prazo analisadas.`);
     progresso(1, 'Concluído!'); $('scExportar').disabled = false; desenhar();
   } catch (e) {
@@ -143,8 +222,9 @@ function desenhar() {
 }
 $('scExportar').onclick = async () => {
   if (!dados) return;
-  const abas = CausaRaiz.sheets(dados.painel.resultado, 'Atraso SC→SC ' + dados.periodo).map(s => ({ ...s, wrap: /Causa raiz|Plano|Diagnóstico/.test(s.name) }));
-  const bytes = await J.buildXlsx(abas.concat(dados.sheets));
+  // um arquivo só e poucas abas: o painel primeiro, depois viagem por viagem, os parados, o pátio e cada atraso
+  const R = dados.painel.resultado, titulo = 'Atraso SC→SC ' + dados.periodo;
+  const bytes = await J.buildXlsx(Dossie.sheets(R, titulo, dados.info));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   a.download = 'atraso_SC-SC_' + dados.sc + '_' + dados.ini.slice(0, 10) + (dados.fim.slice(0, 10) !== dados.ini.slice(0, 10) ? '_a_' + dados.fim.slice(0, 10) : '') + '.xlsx';

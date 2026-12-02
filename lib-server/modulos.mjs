@@ -5,6 +5,8 @@ export const SEMPRE = ['hub', 'token'];   // todo usuário logado vê o Hub e o 
 
 export const MODULOS = [
   { id: 'wesley', nome: 'Análises Wesley', cat: 'Análises' },
+  { id: 'recebwesley', nome: 'Recebimento Wesley', cat: 'Análises' },
+  { id: 'visaoneto', nome: 'Visão Neto', cat: 'Análises' },
   { id: 'indicadores', nome: 'Indicadores', cat: 'Análises' },
   { id: 'indteste', nome: 'Indicadores teste Mikael', cat: 'Análises' },
   { id: 'painel', nome: 'Recebimento (FBR)', cat: 'Operação' },
@@ -37,6 +39,6 @@ export const IDS = MODULOS.map((m) => m.id);
 
 // Ponto de partida (o admin ajusta depois no sistema)
 export const PADRAO = {
-  pcp: ['wesley', 'indicadores', 'indteste', 'prazo', 'scsc', 'saida', 'viagens', 'backlog', 'semmov', 'previsao', 'recebtv', 'falha', 'arbitragem', 'avaria', 'extravio', 'radar', 'enc', 'consulta', 'nfe'],
+  pcp: ['wesley', 'recebwesley', 'visaoneto', 'indicadores', 'indteste', 'prazo', 'scsc', 'saida', 'viagens', 'backlog', 'semmov', 'previsao', 'recebtv', 'falha', 'arbitragem', 'avaria', 'extravio', 'radar', 'enc', 'consulta', 'nfe'],
   producao: ['painel', 'exp', 'registro', 'saida', 'viagens', 'backlog', 'previsao', 'recebtv', 'falha', 'sacas', 'sacasvivo', 'estoque', 'sorter', 'polar', 'sorterdata', 'consulta', 'nfe'],
 };

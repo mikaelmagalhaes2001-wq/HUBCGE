@@ -44,7 +44,7 @@ async function fetchJms(url, init) {
 async function aprendidos() {
   const { aprendidos: a = {} } = await chrome.storage.session.get('aprendidos');
   const h = PATHS.map(p => a[p]).find(Boolean);
-  return { prazo: h, viagem: a['/transportation/tmsShipment/page'] };
+  return { prazo: h, viagem: a['/transportation/tmsShipment/page'], scan: a['/operatingplatform/scanRecordQuery/listPage'] };
 }
 async function lerCtx() {
   const { prazoCtx = {} } = await chrome.storage.session.get('prazoCtx');
@@ -59,6 +59,24 @@ const addDays = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t
 const janela = d => ({ s: d + ' 14:00:00', e: addDays(d, 1) + ' 13:59:59' });
 const eachDay = (a, b) => { const o = []; for (let d = a; d <= b && o.length < 62; d = addDays(d, 1)) o.push(d); return o; };
 (function () { const h = new Date(); h.setDate(h.getDate() - 2); /* o JMS só fecha o dia D no fim do D+1: o último dia disponível é D-2 (padrão da tela do JMS) */ const iso = h.getFullYear() + '-' + pad2(h.getMonth() + 1) + '-' + pad2(h.getDate()); $('pzD1').value = iso; $('pzD2').value = iso; })();
+
+// ---------- operação do SC (FIFO de descarga e equipe) ----------
+const sqlMs = t => new Date(t).toISOString().slice(0, 19).replace('T', ' ');
+async function lerOperacao(op, sc, baseNome, previa, maxH, avisos, p0, p1) {
+  const f = Janela.faixaOperacao(previa.todas, maxH);
+  if (!f) { avisos.push('Sem horários de chegada nos atrasados: não há trecho de operação para ler.'); return null; }
+  log(`Operação: lendo bipes de ${sqlMs(f.de)} a ${sqlMs(f.ate)} (pode levar alguns minutos).`);
+  if (f.cortado) avisos.push(`A operação foi lida só nas ${maxH} horas que concentram mais perdas (${sqlMs(f.de).slice(0, 16)} a ${sqlMs(f.ate).slice(0, 16)}). Fora desse trecho não há FIFO de descarga nem equipe.`);
+  try {
+    const o = await Operacao.coletar(C, token, op, { base: sc, baseNome, de: f.de, ate: f.ate, idsExtra: previa.linhas.map(x => x.viagemCheg), log, progresso: (p, m) => progresso(p0 + (p1 - p0) * p, m) });
+    log(`Operação: ${o.veiculos.length} veículos e ${o.horas.filter(h => h.descarga).length} horas de bipes lidas.`);
+    if (o.divergencias.length) { o.divergencias.forEach(d => log('  aviso: ' + d)); avisos.push(`A leitura da operação teve ${o.divergencias.length} diferença(s); veja o registro da execução.`); }
+    return o;
+  } catch (e) {
+    if (e instanceof C.TokenInvalido || e instanceof C.Cancelado) throw e;
+    log('Não consegui ler a operação (' + e.message + ').'); avisos.push('A leitura da operação falhou: sem FIFO de descarga e sem equipe nesta análise.'); return null;
+  }
+}
 
 async function rodar(comDetalhe) {
   await lerToken();
@@ -130,8 +148,24 @@ async function rodar(comDetalhe) {
     }
     progresso(0.97, 'Montando análises...');
     const wb = await J.buildWorkbook(out, { toleranciaChegadaMin: +$('pzTol').value || 30, incluirDetalhe: comDetalhe && $('pzDet').checked });
-    dados = { out, wb, sc, d1, d2 }; aba = -1; pag = 0;
-    dados.painel = await CausaDash.montar($('crView'), { linhas: CausaRaiz.deHub(wb.analysis.every), unidade: 'pedidos', tolMin: +$('pzTol').value || 30, aviso: avisos.join(' ') });
+    // conferência da taxa: resumo oficial do JMS contra a conta e contra as linhas de detalhe lidas
+    const somaR = k => out.reduce((s, x) => s + (x.resumo[k] || 0), 0);
+    const tot = somaR('totalNum'), noP = somaR('inTimelyNum'), foraP = somaR('noTimelyNum'), semR = somaR('noShiftCount');
+    const todosDet = out.flatMap(d => d.atrasos), detFora = todosDet.filter(r => /^Fora/i.test(r.isTimely || '')).length;
+    const taxasDia = out.map(d => { const b = d.resumo.totalNum - (d.resumo.noShiftCount || 0), nossa = b > 0 ? 100 * d.resumo.inTimelyNum / b : null, jms = parseFloat(String(d.resumo.inTimelyRate).replace('%', '').replace(',', '.')); return { dia: d.day, nossa, jms }; });
+    const info = { total: tot, noPrazo: noP, fora: foraP, semRota: semR, taxa: tot - semR > 0 ? noP / (tot - semR) : null, conferencia: [
+      ['No prazo + fora + sem rota do resumo', noP + foraP + semR, noP + foraP + semR === tot ? 'CONFERE com os processados.' : `NÃO FECHA com os ${tot.toLocaleString('pt-BR')} processados (diferença de ${(tot - noP - foraP - semR).toLocaleString('pt-BR')}).`]]
+      .concat(taxasDia.map(t => ['Taxa de ' + t.dia + ' contra a do JMS', t.nossa == null ? '' : Math.round(t.nossa * 100) / 100, t.nossa != null && isFinite(t.jms) ? (Math.abs(t.nossa - t.jms) <= 0.011 ? `CONFERE: o JMS mostra ${t.jms.toFixed(2).replace('.', ',')}%.` : `NÃO CONFERE: o JMS mostra ${t.jms.toFixed(2).replace('.', ',')}%.`) : 'O JMS não mandou a taxa para comparar.']),
+        comDetalhe ? [['Linhas “fora do prazo” lidas no detalhe', detFora, detFora === foraP ? 'CONFERE com o resumo.' : `NÃO CONFERE: o resumo mostra ${foraP.toLocaleString('pt-BR')}; as causas cobrem só as linhas lidas.`]] : []) };
+    dados = { out, wb, sc, d1, d2, info }; aba = -1; pag = 0;
+    const linhas = CausaRaiz.deHub(wb.analysis.every), tolMin = +$('pzTol').value || 30;
+    let operacao = null;
+    if (comDetalhe && $('pzEsc').value !== 'todos') avisos.push('Só os atrasados foram lidos: sem os pedidos no prazo não há comparação por janela nem FIFO do piso. Escolha “Todas as linhas”.');
+    if (comDetalhe && $('pzOper').checked) {
+      const baseNome = (out.flatMap(d => d.atrasos).find(r => r.destiontionCenterName) || {}).destiontionCenterName || C.CFG.BASE;
+      operacao = await lerOperacao(op, sc, baseNome, CausaRaiz.analisar(linhas, { unidade: 'pedidos', tolMin }), +$('pzHoras').value || 24, avisos, 0.97, 0.995);
+    }
+    dados.painel = await CausaDash.montar($('crView'), { linhas, unidade: 'pedidos', tolMin, aviso: avisos.join(' '), operacao, taxa: info });
     log(`Pronto em ${((Date.now() - t0) / 1000).toFixed(0)}s: ${wb.analysis.total} pedidos analisados.`);
     progresso(1, 'Concluído!'); $('pzExportar').disabled = false; desenhar();
   } catch (e) {
@@ -172,9 +206,10 @@ function desenhar() {
 }
 $('pzExportar').onclick = async () => {
   if (!dados) return;
-  // as abas de causa raiz são montadas na hora, para levar o quadro de pessoas informado no painel
-  const abas = CausaRaiz.sheets(dados.painel.resultado, 'Prazo SC→HUB ' + dados.d1 + (dados.d2 !== dados.d1 ? ' a ' + dados.d2 : '')).map(s => ({ ...s, wrap: /Causa raiz|Plano|Diagnóstico/.test(s.name) }));
-  const bytes = await J.buildXlsx(abas.concat(dados.wb.sheets));
+  // montada na hora, para levar o quadro de pessoas informado no painel
+  // um arquivo só e poucas abas: o painel primeiro, depois viagem por viagem, os parados, o pátio e cada atraso
+  const R = dados.painel.resultado, titulo = 'Prazo SC→HUB ' + dados.d1 + (dados.d2 !== dados.d1 ? ' a ' + dados.d2 : '');
+  const bytes = await J.buildXlsx(Dossie.sheets(R, titulo, dados.info));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   a.download = 'prazo_SC-HUB_' + dados.sc + '_' + dados.d1 + (dados.d2 !== dados.d1 ? '_a_' + dados.d2 : '') + '.xlsx';

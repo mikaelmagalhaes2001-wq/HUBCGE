@@ -42,21 +42,8 @@
 .aw-val strong{font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
 .aw-val strong.ok{color:#15803D}.aw-val strong.ruim{color:#C8102E}
 .aw-val>small{font-size:12.5px;color:#5F6E7C}
-.aw-comp{margin-left:auto;font-size:12px;font-weight:700;color:#4C5B6B;white-space:nowrap}
-.aw-comp small{font-weight:400;color:#5F6E7C}
-.aw-comp.ok{color:#15803D}.aw-comp.ruim{color:#C8102E}
 .aw-apoio{display:flex;flex-direction:column;font-size:12.5px;line-height:1.35;min-height:34px}
 .aw-apoio span+span{color:#5F6E7C}
-
-.aw-graf{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:3px;height:72px;margin-top:auto;padding-top:2px}
-.aw-graf span{display:flex;flex-direction:column;min-width:0}
-.aw-graf i{position:relative;flex:1;margin-top:14px;display:block}
-.aw-graf u{position:absolute;left:0;right:0;bottom:0;background:#B9C6D6;border-radius:3px 3px 0 0}
-.aw-graf em{position:absolute;z-index:1;left:50%;transform:translateX(-50%);margin-bottom:1px;background:#fff;padding:0 2px;line-height:12px;font:600 10.5px 'Segoe UI',sans-serif;color:#4C5B6B;white-space:nowrap;font-style:normal}
-.aw-graf b{font-size:10.5px;font-weight:600;color:#5F6E7C;text-align:center;line-height:14px}
-.aw-graf span.sel u{background:var(--cor)}
-.aw-graf span.sel b,.aw-graf span.sel em{color:#1C2733;font-weight:800}
-.aw-graf s{position:absolute;left:0;right:0;border-top:1px dashed #C8102E;opacity:.7;pointer-events:none}
 
 .aw-detalhe{background:#fff;border:2px solid #1E2A38;border-radius:12px;margin-top:0;padding:12px 16px 14px;scroll-margin-top:8px}
 .aw-turnos+.aw-detalhe{margin-top:12px}
@@ -124,8 +111,6 @@
 .aw-linha .aw-val strong{font-size:30px;font-weight:700;color:#17212E;letter-spacing:-.01em}
 .aw-linha .aw-val strong.ok{color:#137A3D}.aw-linha .aw-val strong.ruim{color:#C8102E}
 .aw-linha .aw-val>small{color:#667385}
-.aw-linha .aw-comp{background:none;padding:0;color:#667385;font-weight:600}
-.aw-linha .aw-comp.ok{color:#137A3D}.aw-linha .aw-comp.ruim{color:#C8102E}
 
 .aw-vis{display:flex;flex-direction:column;gap:8px}
 .aw-vis:empty{display:none}
@@ -157,14 +142,6 @@
 .aw-mov code{background:none;border:0;border-radius:0;padding:0;margin-right:5px;font-weight:400;color:#667385}
 .aw-conf,.aw-conf.ok{color:#8A95A5}
 
-.aw-graf{height:62px;border-top:1px solid #F0F2F5;padding-top:6px}
-.aw-linha .aw-graf u{background:var(--suave);border-radius:2px 2px 0 0}
-.aw-graf i{width:60%;align-self:center}
-.aw-linha .aw-graf span.sel u{background:var(--cor);opacity:.75}
-.aw-linha .aw-graf span.sel em{color:#17212E}
-.aw-linha .aw-graf em{background:transparent;text-shadow:0 0 3px #fff,0 0 3px #fff;color:#8A95A5}
-.aw-graf b{color:#5F6E7C;font-weight:600}
-
 .aw-detalhe{border:1px solid #CBD3DD}
 .aw-detalhe th{background:#fff;color:#667385;border-bottom:1.5px solid #CBD3DD;font-weight:600}
 .aw-detalhe tr:nth-child(even) td{background:none}
@@ -175,3 +152,22 @@
 .aw-obrig span{flex:1 1 320px}.aw-obrig b{display:block;color:#C8102E;font-size:14px}
 .aw-obrig button{font:700 13px 'Segoe UI',sans-serif;background:#C8102E;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;width:auto;margin:0;white-space:nowrap}
 .aw-obrig button:disabled{opacity:.5;cursor:default}
+
+/* backlog de turno para turno */
+.aw-backlog{background:#fff;border:1px solid #CBD3DD;border-radius:12px;padding:12px 16px 14px;margin-top:12px}
+.aw-backlog header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.aw-backlog h2{margin:0;font-size:18px}
+.aw-backlog header p{margin:2px 0 0;font-size:13px;color:#5F6E7C}
+.aw-backlog button{font:600 13px 'Segoe UI',sans-serif;background:#F4F6F9;color:#1C2733;border:1px solid #C6D0DC;border-radius:8px;padding:6px 12px;cursor:pointer;width:auto;margin:0}
+.aw-backlog table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13.5px;font-variant-numeric:tabular-nums}
+.aw-backlog th{text-align:right;padding:6px 10px;font-size:12.5px;color:#1C2733;border-bottom:1.5px solid #1E2A38}
+.aw-backlog th small{display:block;font-weight:400;font-size:11px;color:#667385}
+.aw-backlog th:first-child,.aw-backlog td:first-child{text-align:left}
+.aw-backlog td{text-align:right;padding:6px 10px;border-bottom:1px solid #E1E7EF}
+.aw-backlog tr.saldo td{background:#F4F6F9;font-weight:600}
+.aw-backlog tr.saldo.forte td{background:#FDF0DC;font-weight:700}
+.aw-backlog tr.titulo td{font-weight:700;border-top:1.5px solid #CBD3DD}
+.aw-backlog tr.sub td{color:#667385;font-size:12.5px}
+.aw-backlog tr.sub td:first-child{padding-left:26px}
+.aw-backlog ul{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:#44515E}
+.aw-backlog .aw-vazio{margin:10px 0 0;font-size:13px;color:#667385}

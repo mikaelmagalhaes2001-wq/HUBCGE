@@ -9,7 +9,9 @@
     <div class="nav">
       <a href="hub.html" title="Visão geral do Hub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><div>Início<small>Visão geral do Hub</small></div></a>
             <a href="indicadores.html" title="Metas, regras e Ranking de SCs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10m7 10V4m7 16v-7"/></svg><div>Indicadores<small>Metas, regras e Ranking</small></div></a>
-      <a href="wesley.html" title="Análises Wesley: a operação de ontem por turno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.3 5v14M14.7 5v14M4 9h16"/></svg><div>Análises Wesley<small>Ontem por turno, com a semana</small></div></a>
+      <a href="wesley.html" title="Análises Wesley: a operação de ontem por turno"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.3 5v14M14.7 5v14M4 9h16"/></svg><div>Análises Wesley<small>Ontem por turno</small></div></a>
+      <a href="recebwesley.html" title="Curva de chegada em CGE: planejado x realizado"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M5 16c3 0 3-9 7-9s4 9 7 9"/></svg><div>Recebimento Wesley<small>Curva de chegada em CGE</small></div></a>
+      <a href="visaoneto.html" title="Veículos adiantados, no prazo e atrasados x janelas de expedição"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11l3 3v7H4zM4 7V5h11M8 19.5a1.5 1.5 0 1 0 0-.01M15 19.5a1.5 1.5 0 1 0 0-.01"/></svg><div>Visão Neto<small>Janelas de expedição</small></div></a>
       <div class="grp">Operação</div>
       <a href="painel.html" title="Sem bipe no recebimento"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v9m0 0-3.5-3.5M12 13l3.5-3.5M4 14v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><div>Recebimento (FBR)<small>Sem bipe no recebimento</small></div></a>
       <a href="exp.html" title="Sem bipe na expedição"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14V5m0 0L8.5 8.5M12 5l3.5 3.5M4 14v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><div>Expedição (D-2)<small>Sem bipe na expedição</small></div></a>
@@ -62,11 +64,15 @@
           <label for="pzD2">Dia final</label><input id="pzD2" type="date">
           <label for="pzSc">SC destino (código)</label><input id="pzSc" placeholder="53102">
           <label for="pzFin">Regional (código)</label><input id="pzFin" placeholder="aprendido da página do JMS">
-          <label for="pzTol">Tolerância de chegada (min)</label><input id="pzTol" type="number" min="0" value="30">
+          <div hidden>\n          <label for="pzTol">Tolerância de chegada (min)</label><input id="pzTol" type="number" min="0" value="30">
           <label for="pzEsc">O que ler de cada dia</label>
           <select id="pzEsc"><option value="todos">Todas as linhas (cruza no prazo × fora do prazo)</option><option value="atrasados">Só atrasados e sem rota (mais rápido)</option></select>
           <label><input type="checkbox" id="pzTrans" checked> Cruzar com o transporte (check-in, deslacre e descarga da viagem)</label>
           <label><input type="checkbox" id="pzDet" checked> Incluir cada pedido atrasado (aba Detalhe)</label>
+          <label><input type="checkbox" id="pzOper" checked> Ler a operação do SC: FIFO de descarga e equipe</label>
+          <label for="pzHoras">Horas de operação a ler (no máximo)</label>
+          <select id="pzHoras"><option value="24">24 horas</option><option value="48">48 horas</option><option value="72" selected>72 horas</option></select>\n          </div>
+          <p class="hint">Tudo automático: cruza transporte, quem saiu no prazo e os bipes de descarga, carregamento e ensacamento do JMS (só leitura, cerca de 10 a 15 minutos para cada 24 horas). A única coisa que você digita é a quantidade de pessoas, depois da análise. Guarda só quantidades e horários.</p>
           <p class="hint">Na 1ª vez, abra no JMS a tela “Taxa de expedição no prazo SC->HUB” e clique em Consultar uma vez. Assim o painel aprende a regional e os cabeçalhos da sua sessão. O dia D vai de D 14:00:00 até D+1 13:59:59.</p>
         </section>
         <section class="sec">
@@ -93,6 +99,11 @@
 <script src="prazocore.js"></script>
 <script src="metas.js"></script>
 <script src="causaraiz.js"></script>
+<script src="janela.js"></script>
+<script src="capacidade.js"></script>
+<script src="dossie.js"></script>
+<script src="relatorio.js"></script>
+<script src="operacao.js"></script>
 <script src="causadash.js"></script>
 <script src="prazo.js"></script>
 </body></html>

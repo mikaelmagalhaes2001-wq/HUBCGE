@@ -179,8 +179,13 @@
     if (t.chegou) {
       // quem já está na base não é previsão de dia futuro nem de um dia anterior ao da chegada
       const chegada = String(t.aarr || t.unlock || '').slice(0, 10);
-      fora = S.day > hoje || (!!chegada && chegada > S.day);
-      if (fora) { dia = chegada || hoje; fonte = 'já chegou'; }
+      // chegou perto da meia-noite (ex.: 23:50) e a descarga só começou de fato depois dela: o veículo passa a valer
+      // o dia em que ela começou (deslacre/1º bipe), não o da chegada. Sem início de descarga ainda, vale a chegada.
+      const inicio = t.dx && t.dx.inicio ? root.U.dayStr(t.dx.inicio) : null;
+      const diaReal = inicio && inicio > chegada ? inicio : chegada;
+      // dia alvo = quem CHEGOU (ou começou a ser descarregado) no dia alvo (planejado, adiantado ou atrasado); outro dia fica fora
+      fora = S.day > hoje || (!!diaReal && diaReal !== S.day);
+      if (fora) { dia = diaReal || hoje; fonte = diaReal !== chegada ? 'início da descarga' : 'já chegou'; }
     } else {
       const p = previsaoDoAtraso(t) || (t.x && t.x.eta ? { when: t.x.eta.when, src: t.x.eta.src } : null);
       if (p && p.when) {
