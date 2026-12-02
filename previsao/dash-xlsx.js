@@ -46,7 +46,122 @@
   const dd = (d) => (d instanceof Date ? d : d || null);
   const min = (v) => (v == null || !isFinite(v) ? null : Math.round(v));
 
+  /* ---------- PAINEL: exatamente o que os cartões da tela mostram + conciliação com a Planilha1 ----------
+     O painel mostra a CARTEIRA DO DIA (previsao/carteira.js): previsto = descarregado (bipe a bipe) + pendente, contando também os veículos fora da
+     lista do dia (atrasados, adiantados, antigos que ainda descarregam). A Planilha1 é a conta por viagem planejada. Esta aba traz os dois, lado a lado. */
+  function addPainel(wb, A, ctx) {
+    const { day, base } = ctx, P = ctx.painel || {}, car = P.car || {}, [, m, d] = day.split('-'), ddmm = `${d}/${m}`;
+    const KS = ['DIA', 'T1', 'T2', 'T3'], ROW = { T1: 3, T2: 4, T3: 5, DIA: 6 };   // linhas do resumo da Planilha1 (M3:P6)
+    const usa = !!car.DIA, CT = root.CARTEIRA || { GRUPOS: [], ONDE: [] };
+    const p1 = wb.getWorksheet('Planilha1');
+    const val = (c) => { const x = p1 && p1.getCell(c).value; return x && typeof x === 'object' && 'result' in x ? Number(x.result) || 0 : (Number(x) || 0); };
+    const S0 = (k) => A.scopes[k];
+    const fonte = usa ? 'Carteira do dia: VOLUME PREVISTO = DESCARREGADO (bipe a bipe) + PENDENTE'
+      : P.lendo ? 'O painel ainda estava lendo os bipes de descarga ("carregando…"): os números abaixo são os do plano das viagens'
+        : 'O painel está sem a leitura bipe a bipe: os cartões mostram o plano das viagens (mesma conta do Resumo)';
+    const C = (k) => car[k];
+    const rows = [], at = {};   // at[chave] = número da linha na aba (título + cabeçalho = 2)
+    const linha = (nome, vals, nota, chave) => { rows.push([nome, ...vals, nota || '']); if (chave) at[chave] = rows.length + 2; return rows.length + 2; };
+    const sec = (t) => rows.push([t, '', '', '', '', '']);
+    const por = (fn) => KS.map(fn);
+    const fp = (f, r) => ({ formula: f, result: r });
+
+    sec('1 · O QUE OS CARTÕES DO PAINEL MOSTRAM');
+    linha('Volume previsto (pacotes)', por((k) => (usa ? C(k).previsto : S0(k).vol)), usa ? 'Cartão "Volume previsto". Soma de: descarregado bipe a bipe + pendente de todos os veículos da carteira do dia.' : 'Cartão "Volume previsto": soma do volume (digitalizações de carregamento) das viagens com chegada planejada no dia.', 'prev');
+    linha('Descarregado, bipe a bipe (pacotes)', por((k) => (usa ? C(k).recebido : S0(k).descBipe)), usa ? 'Cartão "Descarregado". Todos os bipes de descarga feitos no dia na base, em qualquer veículo (inclui os fora da lista do dia).' : 'Cartão "Descarregado": viagens encerradas (menos as com diferença) + o já bipado nas que estão descarregando.', 'rec');
+    const r1 = at.prev, r2 = at.rec;
+    linha('Pendente de descarga (pacotes)', por((k, i) => fp(`${'BCDE'[i]}${r1}-${'BCDE'[i]}${r2}`, usa ? C(k).falta : S0(k).vol - S0(k).descBipe)), 'Cartão "Pendentes" = previsto − descarregado.', 'pend');
+    linha('% descarregado', por((k, i) => fp(`IF(${'BCDE'[i]}${r1}>0,${'BCDE'[i]}${r2}/${'BCDE'[i]}${r1},"")`, (usa ? C(k).previsto : S0(k).vol) ? (usa ? C(k).recebido : S0(k).descBipe) / (usa ? C(k).previsto : S0(k).vol) : null)), 'Descarregado ÷ previsto.', 'pct');
+    linha(usa ? 'Veículos na conta' : 'Viagens na conta', por((k) => (usa ? C(k).veiculos : S0(k).n)), usa ? 'Veículos que entram na carteira do dia (lista do dia + fora da lista que descarregaram ou ainda têm carga a descarregar).' : 'Viagens do dia com número.', 'vei');
+    if (usa) {
+      linha('Conta fecha? (previsto = descarregado + pendente e descarregado = contador)', por((k) => (C(k).confere ? 'Sim' : 'NÃO CONFERE')), 'Verificação interna do painel.', 'conf');
+      sec('   Onde está o que falta descarregar (cartões "Pendentes" e "Em trânsito")');
+      for (const [key, nome] of CT.ONDE) { linha(`Pendente · ${nome} (pacotes)`, por((k) => C(k).onde[key].falta)); linha(`Pendente · ${nome} (veículos)`, por((k) => C(k).onde[key].veiculos)); }
+      linha('Pendente sem previsão real de chegada (pacotes)', por((k) => C(k).semPrevisao.falta), 'Ainda não chegaram e não há previsão do Techis / sistema JMS / rota: só o horário planejado.');
+      sec('   De onde vem o volume (grupos da carteira)');
+      for (const [key, nome] of CT.GRUPOS) { linha(`${nome} · veículos`, por((k) => C(k).grupos[key].veiculos)); linha(`${nome} · volume (descarregado + pendente)`, por((k) => C(k).grupos[key].total)); }
+    } else {
+      sec('   Situação das viagens (plano)');
+      for (const st of ['DESCARREGADO', 'DESCARREGANDO', 'NO PATIO', 'EM TRANSITO', 'CARREGADA', 'SEM CARREGAMENTO']) linha(`${LBL[st]} (pacotes)`, por((k) => S0(k).byStatus[st].vol));
+    }
+
+    // ---- conciliação com a Planilha1
+    let rIni = null;
+    if (usa) {
+      sec('2 · CONCILIAÇÃO: PLANILHA1 × PAINEL (por que os números podem ser diferentes)');
+      const dentro = (k, f) => C(k).linhas.filter(f);
+      const soma = (l, fn) => l.reduce((a, x) => a + fn(x), 0);
+      const fora = (x) => !x.noPainel;
+      const cEl = (i) => 'BCDE'[i];
+      const pl1 = (col, k) => fp(`Planilha1!${col}${ROW[k]}`, val(`${col}${ROW[k]}`));
+      // volume previsto
+      const a = linha('Volume previsto na Planilha1 (VOLUME REAL)', por((k) => pl1('N', k)), 'Soma do volume das viagens da lista do dia (aba Planilha1, coluna QTD PREVISTA).', 'c1');
+      const b = linha('(+) Veículos que o painel conta e a Planilha1 não tem (fora da lista do dia)', por((k) => soma(dentro(k, fora), (x) => x.total)), 'Descarregaram hoje (ou ainda têm carga a descarregar) mas não são viagens planejadas para o dia: atrasados, adiantados e antigos. Estão na aba "Painel · veículos".', 'c2');
+      const c = linha('(±) Ajuste nas viagens da lista: bipe acima da carga ou bipe em outro turno', por((k) => soma(dentro(k, (x) => x.noPainel), (x) => x.total - x.carga)), 'Previsto do painel = descarregado + pendente; se bipou mais que a carga informada, ou bipou num turno diferente do planejado, o previsto muda.', 'c3');
+      const o = linha('(±) Outras diferenças (deve ser 0)', por((k, i) => fp(`${cEl(i)}${at.c1}*0+${soma(dentro(k, (x) => x.noPainel), (x) => x.carga) - val(`N${ROW[k]}`)}`, soma(dentro(k, (x) => x.noPainel), (x) => x.carga) - val(`N${ROW[k]}`))), 'Se não for 0: a Planilha1 e o painel têm cargas diferentes para a mesma viagem (confira a aba "Qualidade dos dados").', 'c4');
+      linha('(=) Volume previsto calculado', por((k, i) => fp(`${cEl(i)}${a}+${cEl(i)}${b}+${cEl(i)}${c}+${cEl(i)}${o}`, val(`N${ROW[k]}`) + soma(dentro(k, fora), (x) => x.total) + soma(dentro(k, (x) => x.noPainel), (x) => x.total - x.carga) + (soma(dentro(k, (x) => x.noPainel), (x) => x.carga) - val(`N${ROW[k]}`)))), '', 'c5');
+      linha('Volume previsto que o painel mostra', por((k) => C(k).previsto), '', 'c6');
+      linha('Diferença (deve ser 0)', por((k, i) => fp(`${cEl(i)}${at.c5}-${cEl(i)}${at.c6}`, 0)), 'Se não for 0, avise: algo entrou na conta do painel sem passar por esta lista.', 'c7');
+      // descarregado
+      const d1 = linha('Descarregado na Planilha1 (DESCARREGADO)', por((k) => pl1('O', k)), 'Aba Planilha1, resumo por turno: descarregado das viagens da lista pela situação da viagem.', 'd1');
+      const d2 = linha('(+) Descarregado em veículos fora da lista do dia', por((k) => soma(dentro(k, fora), (x) => x.recebido)), 'Bipes de descarga de veículos que não são viagens planejadas para o dia.', 'd2');
+      const d3 = linha('(±) Diferença nas viagens da lista: bipe a bipe do dia × situação da viagem', por((k) => soma(dentro(k, (x) => x.noPainel), (x) => x.recebido) - val(`O${ROW[k]}`)), 'A Planilha1 usa a situação da viagem (encerrada = carga − sem bipe; descarregando = o já bipado). O painel usa o contador de bipes do dia.', 'd3');
+      linha('(=) Descarregado calculado', por((k, i) => fp(`${cEl(i)}${d1}+${cEl(i)}${d2}+${cEl(i)}${d3}`, C(k).recebido)), '', 'd4');
+      linha('Descarregado que o painel mostra', por((k) => C(k).recebido), '', 'd5');
+      linha('Diferença (deve ser 0)', por((k, i) => fp(`${cEl(i)}${at.d4}-${cEl(i)}${at.d5}`, 0)), '', 'd6');
+      // pendente
+      linha('Pendente na Planilha1 (PENDENTE DE RECEBIMENTO)', por((k) => pl1('P', k)), 'Planilha1: volume − descarregado.', 'p1');
+      linha('Pendente que o painel mostra', por((k) => C(k).falta), 'Painel: previsto − descarregado.', 'p2');
+      linha('Diferença de pendente (painel − Planilha1)', por((k, i) => fp(`${cEl(i)}${at.p2}-${cEl(i)}${at.p1}`, C(k).falta - val(`P${ROW[k]}`))), 'É a diferença do previsto menos a diferença do descarregado, explicadas acima.', 'p3');
+    }
+
+    sec(usa ? '3 · COMO O PAINEL CALCULA' : '2 · COMO O PAINEL CALCULA');
+    const T = (t, n) => rows.push([t, '', '', '', '', n]);
+    T('Fonte dos números desta aba', fonte);
+    T('Volume previsto', 'Só a carga informada pelo JMS (digitalizações de carregamento), sem estimativa. Veículo planejado e sem carga no sistema não entra, a menos que já tenha feito check-in ou sido deslacrado.');
+    T('Descarregado', 'Bipes de descarga na base ao longo do dia. Viagem encerrada pelo JMS "com diferença" não conta o que ficou sem bipe. 1 hora sem bipar = descarga concluída.');
+    T('Veículo fora da lista do dia', 'Entra pelo que bipou hoje e pelo que ainda tem a descarregar. Não entra: viagem cuja previsão real caiu em outro dia, nem o que falta de veículo antigo que parou de descarregar.');
+    T('Turnos', 'T1 06:00–14:00 · T2 14:01–22:20 · T3 22:21–05:59, pelo horário que vale no dia (chegada real, previsão de movimentação ou o planejado).');
+    T('Quando a conta muda', `A planilha foi gerada em ${new Date(ctx.now.getTime()).toISOString().slice(11, 16)} (horário do painel). O painel atualiza sozinho a cada bipe; baixe de novo para ver os números mais novos.`);
+
+    const cols = [{ h: 'Número', w: 66, b: true }, { h: 'Dia todo', w: 14, fmt: '#,##0' }, { h: 'T1 · 06:00–14:00', w: 15, fmt: '#,##0' }, { h: 'T2 · 14:01–22:20', w: 15, fmt: '#,##0' }, { h: 'T3 · 22:21–05:59', w: 15, fmt: '#,##0' }, { h: 'Como ler', w: 90, wrap: true }];
+    const ws = sheet(wb, 'Painel', cols, rows, { title: `Painel — ${base} · ${ddmm}: o que os cartões mostram e como bate com a Planilha1. ${fonte}`, freezeCols: 1, tab: 'FFC8102E' });
+    rows.forEach((r, i) => {
+      const rr = i + 3, titulo = /^\d · /.test(r[0]) || /^   /.test(r[0]);
+      if (titulo && r[1] === '' && !r[5]) { for (let c = 1; c <= 6; c++) { const cell = ws.getCell(rr, c); cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD5DCE5' } }; cell.font = { name: FONT, size: 10, bold: true }; } return; }
+      for (let c = 2; c <= 5; c++) { const cell = ws.getCell(rr, c); cell.alignment = { horizontal: 'center', vertical: 'middle' }; if (r[0] === '% descarregado') cell.numFmt = '0.0%'; else cell.numFmt = '#,##0'; if (r[c - 1] === 'NÃO CONFERE') cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: ARGB.bad } }; }
+      if (/^Diferença \(deve ser 0\)/.test(r[0]) || /^\(±\) Outras/.test(r[0])) for (let c = 2; c <= 5; c++) ws.getCell(rr, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: ARGB.ok } };
+      if (/^\(=\)/.test(r[0])) for (let c = 1; c <= 5; c++) ws.getCell(rr, c).font = { name: FONT, size: 10, bold: true };
+      ws.getCell(rr, 6).alignment = { vertical: 'middle', wrapText: true };
+    });
+
+    // ---- um veículo por linha: o que compõe o previsto do painel
+    if (usa) {
+      const GN = Object.fromEntries(CT.GRUPOS), ON = Object.fromEntries(CT.ONDE);
+      const tot = {}; for (const k of ['T1', 'T2', 'T3']) { tot[k] = new Map(C(k).linhas.map((x) => [x.id, x.total])); }
+      const ord = { hoje: 0, atrasada: 1, adiantada: 2, anterior: 3 };
+      const L = C('DIA').linhas.slice().sort((x, y) => (ord[x.grupo] - ord[y.grupo]) || (x.noPainel === y.noPainel ? 0 : x.noPainel ? -1 : 1) || (x.id < y.id ? -1 : 1));
+      const vr = L.map((x, i) => {
+        const r = i + 3, f = (formula, result) => ({ formula, result });
+        return [x.id, x.nome, x.origem || '', GN[x.grupo] || x.grupo, x.noPainel ? 'Sim' : 'Não (entra pelo bipe do dia / pendência)', x.onde ? ON[x.onde] : (x.falta ? '' : 'Descarregado'), x.turno || '',
+          x.carga, x.recebido, x.falta, f(`I${r}+J${r}`, x.total), f(`IF(E${r}="Sim",K${r}-H${r},K${r})`, x.noPainel ? x.total - x.carga : x.total),
+          tot.T1.get(x.id) ?? null, tot.T2.get(x.id) ?? null, tot.T3.get(x.id) ?? null, x.previsao || null, x.fonte || (x.chegou ? 'Já chegou' : ''), x.plano ? new Date(String(x.plano).replace(' ', 'T') + 'Z') : null, x.chegada || ''];
+      });
+      const wv = sheet(wb, 'Painel · veículos', [
+        { h: 'ID VIAGEM', w: 19, b: true }, { h: 'Rota / veículo', w: 28 }, { h: 'Origem', w: 18 }, { h: 'Grupo da carteira', w: 30 }, { h: 'Está na Planilha1?', w: 18, al: 'center', fill: (v) => (String(v).startsWith('Não') ? ARGB.warn : null) },
+        { h: 'Onde está o que falta', w: 22 }, { h: 'Turno', w: 8, al: 'center' }, { h: 'Carga (pacotes)', w: 12, fmt: '#,##0' }, { h: 'Descarregado no dia (bipe)', w: 13, fmt: '#,##0' }, { h: 'Pendente', w: 11, fmt: '#,##0' },
+        { h: 'PREVISTO DO PAINEL (desc. + pend.)', w: 15, fmt: '#,##0', b: true }, { h: 'Diferença p/ Planilha1', w: 13, fmt: '#,##0;-#,##0;0', fill: (v) => (typeof v === 'number' && v !== 0 ? ARGB.warn : null) },
+        { h: 'Previsto no T1', w: 10, fmt: '#,##0' }, { h: 'Previsto no T2', w: 10, fmt: '#,##0' }, { h: 'Previsto no T3', w: 10, fmt: '#,##0' }, { h: 'Previsão de chegada', w: 15, fmt: DT }, { h: 'Base da previsão', w: 24 }, { h: 'Chegada planejada (JMS)', w: 16, fmt: DT }, { h: 'Chegada registrada', w: 16 },
+      ], vr, { title: `Painel · veículos — ${base} · ${ddmm}: cada veículo que compõe o VOLUME PREVISTO do painel (dia todo). "Não" em "Está na Planilha1?" = o painel conta e a Planilha1 não tem.`, freezeCols: 2, tab: 'FFC8102E' });
+      const fim = vr.length + 3;
+      wv.getCell(fim, 1).value = 'TOTAL'; wv.getCell(fim, 1).font = { name: FONT, size: 10, bold: true };
+      for (const [c, col] of [[8, 'H'], [9, 'I'], [10, 'J'], [11, 'K'], [12, 'L'], [13, 'M'], [14, 'N'], [15, 'O']]) { const cell = wv.getCell(fim, c); cell.value = { formula: `SUBTOTAL(109,${col}3:${col}${fim - 1})`, result: 0 }; cell.numFmt = '#,##0'; cell.font = { name: FONT, size: 10, bold: true }; cell.alignment = { horizontal: 'center' }; }
+    }
+    void rIni;
+  }
+
   function add(wb, A, ctx) {
+    try { addPainel(wb, A, ctx); } catch (e) { console.warn('aba Painel', e); }
     const { day, base, tol } = ctx;
     const trips = A.trips, now = ctx.now;
     const [y, m, d] = day.split('-'); const ddmm = `${d}/${m}`;

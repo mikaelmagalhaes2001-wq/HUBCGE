@@ -338,10 +338,13 @@
     const alvo = (S.A.pool || S.A.trips).filter((t) => !t.sec || t.chegou || t.plate || t.adep);
     (S.A.pool || S.A.trips).forEach((t) => { t.semRastreio = !!(t.sec && !t.chegou && !t.plate && !t.adep); });
     if (S.demo) { derive(); return { ok: alvo.filter((t) => t.gps && t.gps.ok).length, total: alvo.length }; }
+    const TD = root.TECHIS_DEFAULT || {};   // usuário/senha vazios no que foi salvo → usa o padrão embutido
+    if (!c.tUser) c.tUser = TD.user || ''; if (!c.tPass) c.tPass = TD.pass || '';
     if (!c.tUser || !c.tPass || !root.TECHIS) return { skipped: 'Informe usuário e senha da Techis em Ajustes para ver posição no mapa.' };
     const run = ++gpsRun;
     // em trânsito primeiro (são os que aparecem no mapa); resultados vão chegando e o mapa atualiza aos poucos
     alvo.sort((a, b) => (a.status === 'EM TRANSITO' ? 0 : 1) - (b.status === 'EM TRANSITO' ? 0 : 1));
+    try { await root.TECHIS.auth({ user: c.tUser, pass: c.tPass }, true); } catch (e) { return { skipped: 'Techis: ' + e.message + ' — sem posição no mapa.' }; }
     await root.TECHIS.sync({ user: c.tUser, pass: c.tPass }, alvo, (n, tot) => { alvo.forEach((t) => { if (t.gps) S.gpsCache[t.id] = t.gps; }); if (run === gpsRun && onProgress) onProgress(n, tot); }, 8);
     alvo.forEach((t) => { if (t.gps) S.gpsCache[t.id] = t.gps; recordTrail(t); });
     S.gpsAt = new Date();

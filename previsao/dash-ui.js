@@ -585,8 +585,11 @@
       const mv = {}; for (const t of ((S.A && (S.A.pool || S.A.trips)) || [])) if (t.x && t.x.mov) mv[t.id] = t.x.mov.when;
       const todas = linhasDoPainel();
       const prin = todas.filter((r) => !r.sec || typeof r.qtd === 'number').map((r) => Object.assign({}, r, { prev: mv[r.id] || null, prevTxt: 'Sem sinal' }));
-      const wb = JC.buildWorkbook(root.ExcelJS, prin.length ? prin : todas, S.day);
-      if (S.A && root.XLSX_EXTRA) root.XLSX_EXTRA.add(wb, S.A, { day: S.day, base: S.cfg.baseSimple, tol: S.A.tol, now: D.now(), stats: S.stats, falhas: S.falhas });
+      // o que os cartões do painel estão mostrando agora (carteira do dia, bipe a bipe)
+      const car = {}; for (const k of ['DIA', 'T1', 'T2', 'T3']) car[k] = carteira(k);
+      const painel = { car: car.DIA ? car : {}, lendo: !car.DIA && carregando(), rec: recebidoDoDia() };
+      const wb = JC.buildWorkbook(root.ExcelJS, prin.length ? prin : todas, S.day, car.DIA ? car : (painel.lendo ? {} : null));
+      if (S.A && root.XLSX_EXTRA) root.XLSX_EXTRA.add(wb, S.A, { day: S.day, base: S.cfg.baseSimple, tol: S.A.tol, now: D.now(), stats: S.stats, falhas: S.falhas, painel });
       const buf = await wb.xlsx.writeBuffer();
       const [, m, d] = S.day.split('-');
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = `Previsao_de_descarregamento_${d}-${m}.xlsx`;
